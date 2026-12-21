@@ -45,7 +45,8 @@ h1{font-family:var(--display);font-weight:800;font-size:clamp(40px,8vw,68px);lin
   <div id="grid"></div>
   <p id="empty" hidden>No games yet.</p>
 </main>
-<script src="games.js"></script>
+<script>/* fresh copy of the list every visit, so a new game shows up right away */
+document.write('<script src="games.js?v=' + Date.now() + '"><\/script>');</script>
 <script>
 (function(){
   'use strict';
