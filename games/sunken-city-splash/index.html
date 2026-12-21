@@ -715,17 +715,52 @@ function startTune(){        /* soft tune that rests whenever a voice is speakin
    The device voice is used only when the Claude voice is not offered at all.
    One voice per line. Every line has a watchdog timer.
    ============================================================ */
-/* CLIPS:BEGIN  (keys: w:<word>, n:<number>, p:<phrase slug>; values: audio data URIs) */
-var CLIPS = {};
+/* CLIPS:BEGIN  recorded voice (Bryan). Files live in the Game Hall audio folder, one small mp3 per clip.
+   CLIPS maps a spoken line or sentence piece (lower case, no punctuation) to its file. A key that starts with ^
+   is the take used at the start of a sentence. Numbers come from the shared set; WORDS is empty until the
+   word files are recorded. A line plays from recordings only when every part of it has a clip. */
+var CLIP_BASE = '../../audio/', CLIP_EXT = '.mp3';
+var CLIPS = {"pick your boat then tap go":"splash/l1/01","all aboard":"splash/l1/02","click click click up we go":"splash/l1/03","up and over":"splash/l1/04","a little drop first":"splash/l1/05","click click click even higher":"splash/l1/06","here comes the big one":"splash/l1/07","here comes the big drop":"splash/l1/08","back up to the top":"splash/l1/09","hold on tight":"splash/l1/10","two caves coral cave or crystal cave":"splash/l1/11","into the cave the kraken has our treasure find the words to get it back":"splash/l1/12","peekaboo it is the kraken":"splash/l1/13","surprise the kraken again":"splash/l1/14","look the kraken is back":"splash/l1/15","thank you kraken the kraken is happy":"splash/l1/16","bye kraken":"splash/l1/17","time to go fire the emergency thrusters":"splash/l1/18","emergency thrusters":"splash/l1/19","all the way to the top":"splash/l1/20","we made it to the top":"splash/l1/21","pull the lever":"splash/l1/22","look at your ride photo you found a new sea friend":"splash/l1/23","express ten more":"splash/l1/24","ten more is one floor up":"splash/l1/25","how many hops down to the gold bar at 10":"splash/l1/26","how far is the drop":"splash/l1/27","how many floors to go":"splash/l1/28","what number comes next":"splash/l2/01","what number is missing":"splash/l2/02","how many are left":"splash/l2/03","where did we land":"splash/l2/04","how many hops":"splash/l2/05","which floor":"splash/l2/06","how many floors":"splash/l2/07","try again":"splash/l2/08","lets look again":"splash/l2/09","lets look":"splash/l2/10","lets count together":"splash/l2/11","lets count the hops":"splash/l2/12","lets count back":"splash/l2/13","lets count the floors":"splash/l2/14","lets count on":"splash/l2/15","here it is":"splash/l2/16","tap the glowing one":"splash/l2/17","yes":"splash/l2/18","great counting":"splash/l2/19","find":"splash/l2/20","now":"splash/l2/21","build it":"splash/l2/22","you built it":"splash/l2/23","try saying the word again":"splash/l2/24","blank":"splash/p/01","ten more than":"splash/p/02","and ten more is":"splash/p/03","pearls":"splash/p/04","^take away":"splash/p/05","take away":"splash/p/06","is":"splash/p/07","were up at":"splash/p/08","the drop goes down":"splash/p/09","were at":"splash/p/10","we land on":"splash/p/11","hops to the gold bar":"splash/p/12","in all":"splash/p/13","we did":"splash/p/14","hop":"splash/p/15","more":"splash/p/16","were on floor":"splash/p/17","go up":"splash/p/18","and":"splash/p/19","more is":"splash/p/20","the top is floor":"splash/p/21","the star is on floor":"splash/p/22","window":"splash/p/23","that one says":"splash/p/24","we want":"splash/p/25","this word is":"splash/p/26"};
+var WORDS = {};
 /* CLIPS:END */
-function slug(s){ return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
-function clipKeys(text){                    /* a line plays from recordings only when every piece has a clip */
-  var has = false, kk; for (kk in CLIPS) { has = true; break; } if (!has) return null;
-  var segs = String(text).split(/(\d+)|[.!?,]+\s*/), out = [], i;
-  for (i=0;i<segs.length;i++){ var s = segs[i]; if (s === undefined) continue; s = s.trim(); if (!s) continue; var ks;
-    if (/^\d+$/.test(s)) { var n = +s; ks = (n <= 20 || (n % 10 === 0 && n <= 120)) ? ['n:' + n] : (n < 100 ? ['n:' + (n - n % 10), 'n:' + (n % 10)] : null); if (!ks) return null; }
-    else ks = [CLIPS['w:' + s] ? 'w:' + s : 'p:' + slug(s)];
-    for (var k=0;k<ks.length;k++){ if (!CLIPS[ks[k]]) return null; out.push(ks[k]); } }
+var PHRASES = [], clipsOK = false, clipBad = {}, clipCache = {};
+(function(){ for (var k in CLIPS) if (k.charAt(0) !== '^') PHRASES.push({ t:k.split(' '), f:CLIPS[k] }); PHRASES.sort(function(a, b){ return b.t.length - a.t.length; }); })();
+function numClips(n){
+  if (n < 0 || n > 120) return null;
+  if (n <= 20 || n % 10 === 0) return ['shared/n/' + n];
+  if (n < 100) return ['shared/n/t' + (n - n % 10), 'shared/n/' + (n % 10)];          /* forty- then seven */
+  return null;
+}
+function clipAudio(f){
+  var a = clipCache[f]; if (a) return a;
+  a = new window.Audio(); a.preload = 'auto'; a.addEventListener('error', function(){ clipBad[f] = 1; }); a.src = CLIP_BASE + f + CLIP_EXT; clipCache[f] = a; return a;
+}
+/* The recordings are used only once one clip has really loaded, so a copy of the game with no audio folder beside it stays on the other voices. */
+function clipBoot(){
+  try { if (TEST.noClips || !window.Audio) return; var probe = clipAudio('splash/l1/02'), done = false;
+    var ok = function(){ if (done) return; done = true; clipsOK = true;
+      var all = [], k, i = 0; for (k in CLIPS) all.push(CLIPS[k]); for (k in WORDS) all.push(WORDS[k]);
+      for (k = 0; k <= 20; k++) all.push('shared/n/' + k); for (k = 30; k <= 120; k += 10) all.push('shared/n/' + k); for (k = 20; k <= 90; k += 10) all.push('shared/n/t' + k);
+      (function warm(){ for (var j = 0; j < 6 && i < all.length; j++, i++) { try { clipAudio(all[i]).load(); } catch (e) {} } if (i < all.length) setTimeout(warm, 250); })(); };
+    probe.addEventListener('canplaythrough', ok); probe.addEventListener('loadeddata', ok); probe.load();
+  } catch (e) {}
+}
+function clipKeys(text){                    /* the list of clip files that say this line, or null when any part is missing */
+  if (!clipsOK && !TEST.clipsOK) return null;
+  var raw = String(text).replace(/['\u2019]/g, '').match(/[A-Za-z]+|\d+|[.!?]/g) || [], toks = [], start = true, i, j, k;
+  for (i = 0; i < raw.length; i++) { if (/[.!?]/.test(raw[i])) { start = true; continue; } toks.push({ t:raw[i].toLowerCase(), s:start }); start = false; }
+  var out = []; i = 0;
+  while (i < toks.length) {
+    var hit = null;
+    for (j = 0; j < PHRASES.length && !hit; j++) { var ph = PHRASES[j].t; if (i + ph.length > toks.length) continue;
+      for (k = 0; k < ph.length; k++) if (toks[i + k].t !== ph[k]) break;
+      if (k === ph.length) hit = PHRASES[j]; }
+    if (hit) { var f = hit.f, sk = '^' + hit.t.join(' '); if (toks[i].s && CLIPS[sk]) f = CLIPS[sk]; out.push(f); i += hit.t.length; continue; }
+    if (/^\d+$/.test(toks[i].t)) { var ns = numClips(+toks[i].t); if (!ns) return null; out = out.concat(ns); i++; continue; }
+    if (WORDS[toks[i].t]) { out.push(WORDS[toks[i].t]); i++; continue; }
+    return null;
+  }
+  for (i = 0; i < out.length; i++) if (clipBad[out[i]]) return null;
   return out.length ? out : null;
 }
 var speechOK = !!(window.speechSynthesis && window.SpeechSynthesisUtterance);
@@ -766,7 +801,7 @@ function say(text, cb, opts){
   if (keys) {                               /* the whole line is recorded: play the clips back to back */
     try { var i = 0; speaking = true; wd = setTimeout(fin, (4000 + keys.length*2500)*SPEED);
       (function next(){ if (tok !== sayTok || done) return; if (i >= keys.length) { fin(); return; }
-        var a = new window.Audio(CLIPS[keys[i++]]); curAudio = a; a.onended = function(){ setTimeout(next, 80*SPEED); }; a.onerror = function(){ setTimeout(next, 0); };
+        var f = keys[i++], a = clipAudio(f); curAudio = a; try { a.currentTime = 0; } catch (e9) {} a.onended = function(){ setTimeout(next, (f.indexOf('shared/n/t') === 0 ? 0 : 70)*SPEED); }; a.onerror = function(){ clipBad[f] = 1; setTimeout(next, 0); };
         var p = a.play(); if (p && p.catch) p.catch(function(){ setTimeout(next, 0); }); })();
       return; } catch (e) {}
   }
@@ -1598,10 +1633,10 @@ function bindUI(){
 }
 
 /* ---------- boot ---------- */
-layout(); buildCaches(); bindUI(); loadSave(); toTitle();
+layout(); buildCaches(); bindUI(); loadSave(); clipBoot(); toTitle();
 if (!TEST.manualFrames) requestAnimationFrame(frame);
 window.__splash = { S:S, SAVE:SAVE, RIDE:RIDE, CLIPS:CLIPS, M:M, B:B, st:function(){ return ST; }, sc:function(){ return SC; }, P:function(){ return P; }, frame:frame, layout:layout, enter:enter, toTitle:toTitle, openParent:openParent, flushSave:flushSave,
-  genLift:genLift, genDrop:genDrop, genClimb:genClimb, genExpress:genExpress, towerN:towerN, SPOTX:SPOTX, krTypes:krTypes, genWord:genWord, towerTypes:towerTypes, mkSet:mkSet, ogLegal:ogLegal, graphemes:graphemes, clipKeys:clipKeys, say:say, store:store, fresh:fresh, applySave:applySave, posAt:posAt, cam:CAM,
+  genLift:genLift, genDrop:genDrop, genClimb:genClimb, genExpress:genExpress, towerN:towerN, SPOTX:SPOTX, krTypes:krTypes, genWord:genWord, numClips:numClips, towerTypes:towerTypes, mkSet:mkSet, ogLegal:ogLegal, graphemes:graphemes, clipKeys:clipKeys, say:say, store:store, fresh:fresh, applySave:applySave, posAt:posAt, cam:CAM,
   lastError:function(){ return lastErr; }, clearError:function(){ lastErr = null; } };
 })();
 </script>
