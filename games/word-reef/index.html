@@ -410,7 +410,9 @@ function flashWord(w){                     /* spelling fallback: show the word, 
    audio folder). REEF maps this game's own sentence pieces to their files; words, letter names and letter sounds
    come from the shared set. A line plays from recordings only when every part of it has a clip. */
 var REEF = { 'catch':'reef/p/01', 'try again':'reef/p/02', 'now catch':'reef/p/03', 'yes':'reef/p/04', 'nice catch':'reef/p/05', 'you got it':'reef/p/06',
-  'turbo shark':'reef/p/07', 'that one says':'reef/p/08', 'we want':'reef/p/09', 'build it':'reef/p/10', 'you built it':'reef/p/11', 'try saying the word again':'reef/p/12' };
+  'turbo shark':'reef/p/07', 'that one says':'reef/p/08', 'we want':'reef/p/09', 'build it':'reef/p/10', 'you built it':'reef/p/11', 'try saying the word again':'reef/p/12',
+  'little reader':'reef/l/01', 'short vowels':'reef/l/02', 'digraphs':'reef/l/03', 'blends and ck':'reef/l/04', 'magic e':'reef/l/05', 'red words':'reef/l/06',
+  'listen then catch the word you hear':'reef/l/07', 'your pearl meter is full you did it you are a super reader':'reef/l/08' };
 function hallVoice(){ try { var V = window.HallVoice; return V && V.ready() && !TEST.noClips ? V : null; } catch (e) { return null; } }
 function reefClips(text){ var V = hallVoice(); try { return V ? V.plan(text, REEF) : null; } catch (e) { return null; } }
 /* lead, word, its sounds, word: from the recorded word and letter sounds when they all exist */
