@@ -493,6 +493,8 @@ function flashWord(w){                     /* spelling fallback: show the word, 
 }
 /* Recorded voice (Bryan) from the Game Hall shared set: numbers, words and letter sounds. This game has no recorded
    lines of its own yet, so only a line that is just a number or a word plays from recordings. */
+/* your recorded lines for this game (audio/pyr/l), plus the boys' names from the shared set */
+var PYR = { 'welcome noah':'pyr/l/01', 'welcome josiah':'pyr/l/02', 'pick a doorway follow the firefly':'pyr/l/03', 'find the golden door':'pyr/l/04', 'open all the doors first':'pyr/l/05', 'you need the sun key and the moon key':'pyr/l/06', 'you still need the moon key':'pyr/l/07', 'you still need the sun key':'pyr/l/08', 'your key has appeared go get it':'pyr/l/09', 'you found the sun key':'pyr/l/10', 'you found the moon key':'pyr/l/11', 'now find the golden door':'pyr/l/12', 'the way is open':'pyr/l/13', 'the golden door is open':'pyr/l/14', 'treasure grab the golden scarab':'pyr/l/15', 'the golden scarab you are a pyramid champion':'pyr/l/16', 'a new adventure the doors have new puzzles':'pyr/l/17', 'how many all together':'pyr/l/18', 'how many are left':'pyr/l/19', 'look quick how many gems':'pyr/l/20', 'which side has more pick the sign':'pyr/l/21', 'compare the numbers pick the sign':'pyr/l/22', 'count them all':'pyr/l/23', 'count the ones that are left':'pyr/l/24', 'look again count each side':'pyr/l/25', 'look again check the tens first':'pyr/l/26', 'noah':'splash/f/01', 'josiah':'splash/f/02' };
 function hallVoice(){ try { var V = window.HallVoice; return V && V.ready() ? V : null; } catch (e) { return null; } }
 function say(text, cb, opts){
   opts = opts || {};
@@ -510,7 +512,7 @@ function say(text, cb, opts){
     } catch (e) { speechOK = false; silent(); }
   }
   if (muted) { stopVoices(); if (opts.claudeOnly) { fin(); return; } silent(); return; }
-  var HV = hallVoice(), clips = opts.clips || (HV && !opts.claudeOnly ? HV.plan(text, {}) : null);
+  var HV = hallVoice(), clips = opts.clips || (HV && !opts.claudeOnly ? HV.plan(text, PYR) : null);
   if (clips) {
     try { stopVoices(); speaking = true; wd = setTimeout(fin, (4000 + clips.length*2500)*SPEED); window.HallVoice.play(clips, fin); return; } catch (e) {}
   }
@@ -1348,7 +1350,7 @@ function askCoach(){
 /* ---------- boot ---------- */
 layout(); bindUI(); loadSave();
 requestAnimationFrame(frame);
-window.__pyr = { G:G, SAVE:SAVE, SCENES:SCENES, WORDS:WORDS, graphemes:graphemes, genCompare:genCompare, genFlash:genFlash, genAdd:genAdd, genSub:genSub, genCount:genCount, soundLine:soundLine, gateKind:gateKind, SOUND_DEFAULT:SOUND_DEFAULT, neighbors:neighbors,
+window.__pyr = { G:G, SAVE:SAVE, SCENES:SCENES, WORDS:WORDS, graphemes:graphemes, genCompare:genCompare, genFlash:genFlash, genAdd:genAdd, genSub:genSub, genCount:genCount, soundLine:soundLine, PYR:PYR, gateKind:gateKind, SOUND_DEFAULT:SOUND_DEFAULT, neighbors:neighbors,
   P:function(){ return P; }, place:place, tapWorld:tapWorld, pressAction:pressAction, enter:enterProfile, toSelect:toSelect, newAdventure:newAdventure,
   openParent:openParent, coachPrompt:coachPrompt, ruleSteps:ruleSteps, lastError:function(){ return lastErr; }, store:store, flushSave:flushSave };
 })();
