@@ -6,6 +6,7 @@
 <title>Word Reef</title>
 <meta name="robots" content="noindex,nofollow">
 <script src="../../shared/portal.js" data-home="../../" data-show-when="#menu"></script>
+<script src="../../shared/voice.js" data-audio="../../audio/"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Baloo+2:wght@700;800&display=swap" rel="stylesheet">
 <style>
@@ -405,6 +406,20 @@ function flashWord(w){                     /* spelling fallback: show the word, 
   try { var p = $('gPrompt'); clearTimeout(flashTimer); p.textContent = w; p.className = 'flashword';
         flashTimer = setTimeout(function(){ p.textContent = ''; p.className = ''; }, 1500*SPEED); } catch (e) {}
 }
+/* Recorded voice (Bryan). The clips and the engine that plays them live in the Game Hall (shared/voice.js and the
+   audio folder). REEF maps this game's own sentence pieces to their files; words, letter names and letter sounds
+   come from the shared set. A line plays from recordings only when every part of it has a clip. */
+var REEF = { 'catch':'reef/p/01', 'try again':'reef/p/02', 'now catch':'reef/p/03', 'yes':'reef/p/04', 'nice catch':'reef/p/05', 'you got it':'reef/p/06',
+  'turbo shark':'reef/p/07', 'that one says':'reef/p/08', 'we want':'reef/p/09', 'build it':'reef/p/10', 'you built it':'reef/p/11', 'try saying the word again':'reef/p/12' };
+function hallVoice(){ try { var V = window.HallVoice; return V && V.ready() && !TEST.noClips ? V : null; } catch (e) { return null; } }
+function reefClips(text){ var V = hallVoice(); try { return V ? V.plan(text, REEF) : null; } catch (e) { return null; } }
+/* lead, word, its sounds, word: from the recorded word and letter sounds when they all exist */
+function partClips(lead, w, dk){
+  var V = hallVoice(); if (!V || dk.red || SAVE.sounds.on === false) return null;
+  try { var a = lead ? V.plan(lead, REEF) : [], wf = V.word(w), ps = parts(w, dk), out = [], i, f; if (!a || !wf) return null;
+    for (i=0;i<ps.length;i++){ if (ps[i].kind !== 'sound') continue; f = V.sound(ps[i].key); if (!f) return null; out.push(f); }
+    return a.concat([wf], out, [wf]); } catch (e) { return null; }
+}
 function say(text, cb, opts){
   opts = opts || {};
   var tok = ++sayTok, done = false, wd = null;
@@ -422,6 +437,10 @@ function say(text, cb, opts){
   }
   if (ttsWait) { ttsWait.then(function(){ if (tok === sayTok) { sayTok--; say(text, cb, opts); } }); return; }
   if (muted) { stopVoices(); if (opts.claudeOnly) { fin(); return; } silent(); return; }
+  var clips = opts.clips || (opts.claudeOnly ? null : reefClips(text));
+  if (clips) {                              /* the whole line is recorded: play the clips back to back */
+    try { stopVoices(); speaking = true; wd = setTimeout(fin, (4000 + clips.length*2500)*SPEED); window.HallVoice.play(clips, fin); return; } catch (e) {}
+  }
   if (claudeTTS && !claudeOff && now() > ttsOffUntil) {
     try {
       try { if (speechOK) window.speechSynthesis.cancel(); } catch (e0) {}
@@ -449,8 +468,11 @@ function soundsOn(){ return claudeVoiceOn() && SAVE.sounds.on !== false; }
 function soundFor(g){ var m = SAVE.sounds.map[g]; return typeof m === 'string' ? m.trim() : (SOUND_DEFAULT[g] || ''); }
 function soundLine(gs){ if (!soundsOn()) return ''; var out = []; for (var i=0;i<gs.length;i++){ var x = soundFor(gs[i]); if (x) out.push(x); } return out.length ? out.join('. ') + '. ' : ''; }
 var lastTile = 0;
-function tileSound(g){ if (now() - lastTile < 350) return; lastTile = now(); if (soundsOn() && soundFor(g)) say(soundFor(g), null, { claudeOnly:true, quiet:true, rate:0.9 }); }
-function stopVoices(){ try { if (speechOK) window.speechSynthesis.cancel(); } catch (e) {} try { if (claudeTTS) claudeTTS.stop(); } catch (e) {} }
+function tileSound(g){ if (now() - lastTile < 350) return; lastTile = now();
+  var V = hallVoice(), f = V && SAVE.sounds.on !== false && !muted ? V.sound(g) : null;
+  if (f) { say(g, null, { clips:[f], quiet:true }); return; }                                   /* your recorded letter sound */
+  if (soundsOn() && soundFor(g)) say(soundFor(g), null, { claudeOnly:true, quiet:true, rate:0.9 }); }
+function stopVoices(){ try { if (speechOK) window.speechSynthesis.cancel(); } catch (e) {} try { if (claudeTTS) claudeTTS.stop(); } catch (e) {} try { if (window.HallVoice) window.HallVoice.stop(); } catch (e) {} }
 function hush(){ sayTok++; speaking = false; stopVoices(); }
 /* how a word is voiced part by part */
 function sayPart(p){
@@ -700,7 +722,7 @@ function handleCatch(c){
   if (S.streak % 3 === 0) { S.turboT = 4; sfx.turbo(); lead = 'Turbo shark! '; }
   if (!S.penny && S.bigT <= 0 && Math.random() < 0.45) S.penny = { x:W + 160, lane:pick(HAZ_LANES), y:0, bob:Math.random()*6 };
   var went = false; function go(){ if (went) return; went = true; if (S.mode !== 'play') return; if (S.pearls >= S.goal) openWin(); else spawnWave(false); }
-  say(lead + reinforce(tg.w, dk), go, { cap:lead + tg.w + '!' });
+  say(lead + reinforce(tg.w, dk), go, { cap:lead + tg.w + '!', clips:partClips(lead, tg.w, dk) });
   later(go, 12000);                                    /* safety net: play continues even if a voice never reports back */
 }
 /* ---- seaweed tangle: a wrong catch becomes a build-the-word rep ---- */
@@ -749,7 +771,7 @@ function place(tt, tile, slot){
     if (tt.placed === tt.ps.length) {
       tt.done = true; tt.unlocked = false; elTB.className = 'locked'; sfx.pearl();
       var went = false; function go(){ if (went) return; went = true; if (S.tangle !== tt) return; S.tangle = null; elT.hidden = true; S.mode = 'play'; showPad(); spawnWave(true, 'Now '); }
-      say('You built it! ' + reinforce(tg.w, dk), function(){ later(go, 250); }, { cap:'You built ' + tg.w + '!' });
+      say('You built it! ' + reinforce(tg.w, dk), function(){ later(go, 250); }, { cap:'You built ' + tg.w + '!', clips:partClips('You built it!', tg.w, dk) });
       later(go, 12000);
     }
     return true;
@@ -898,7 +920,7 @@ function bindUI(){
 /* ---------- boot ---------- */
 layout(); buildDecks(); bindUI(); loadSave();
 requestAnimationFrame(frame);
-window.__reef = { S:S, SAVE:SAVE, DECKS:DECKS, SOUND_DEFAULT:SOUND_DEFAULT, parts:parts, reinforce:reinforce, soundLine:soundLine, place:place, handleCatch:handleCatch,
+window.__reef = { reefClips:reefClips, partClips:partClips, S:S, SAVE:SAVE, DECKS:DECKS, SOUND_DEFAULT:SOUND_DEFAULT, parts:parts, reinforce:reinforce, soundLine:soundLine, place:place, handleCatch:handleCatch,
   startDeck:startDeck, toMenu:toMenu, laneY:laneY, fishY:fishY, tier:tier, CLEAR:CLEAR, buildSoundPanel:buildSoundPanel, flushSave:flushSave, lastError:function(){ return lastErr; },
   playTop:playTop, playBot:playBot };
 })();
