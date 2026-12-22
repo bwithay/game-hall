@@ -6,6 +6,7 @@
 <title>Pyramid Explorer</title>
 <meta name="robots" content="noindex,nofollow">
 <script src="../../shared/portal.js" data-home="../../" data-show-when="#select"></script>
+<script src="../../shared/voice.js" data-audio="../../audio/"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Baloo+2:wght@700;800&display=swap" rel="stylesheet">
 <style>
@@ -490,6 +491,9 @@ function flashWord(w){                     /* spelling fallback: show the word, 
   try { var p = $('gPrompt'); clearTimeout(flashTimer); p.textContent = w; p.className = 'flashword';
         flashTimer = setTimeout(function(){ p.textContent = ''; p.className = ''; }, 1500*SPEED); } catch (e) {}
 }
+/* Recorded voice (Bryan) from the Game Hall shared set: numbers, words and letter sounds. This game has no recorded
+   lines of its own yet, so only a line that is just a number or a word plays from recordings. */
+function hallVoice(){ try { var V = window.HallVoice; return V && V.ready() ? V : null; } catch (e) { return null; } }
 function say(text, cb, opts){
   opts = opts || {};
   var tok = ++sayTok, done = false, wd = null;
@@ -506,6 +510,10 @@ function say(text, cb, opts){
     } catch (e) { speechOK = false; silent(); }
   }
   if (muted) { stopVoices(); if (opts.claudeOnly) { fin(); return; } silent(); return; }
+  var HV = hallVoice(), clips = opts.clips || (HV && !opts.claudeOnly ? HV.plan(text, {}) : null);
+  if (clips) {
+    try { stopVoices(); speaking = true; wd = setTimeout(fin, (4000 + clips.length*2500)*SPEED); window.HallVoice.play(clips, fin); return; } catch (e) {}
+  }
   if (claudeTTS && !claudeOff && now() > ttsOffUntil) {
     try {
       try { if (speechOK) window.speechSynthesis.cancel(); } catch (e0) {}
@@ -530,8 +538,11 @@ function claudeVoiceOn(){ return !!(claudeTTS && !claudeOff && !muted && now() >
 function soundsOn(){ return claudeVoiceOn() && SAVE.sounds.on !== false; }
 function soundFor(g){ var m = SAVE.sounds.map[g]; return typeof m === 'string' ? m.trim() : (SOUND_DEFAULT[g] || ''); }
 function soundLine(gs){ if (!soundsOn()) return ''; var out = []; for (var i=0;i<gs.length;i++){ var x = soundFor(gs[i]); if (x) out.push(x); } return out.length ? out.join('. ') + '. ' : ''; }
-function tileSound(g){ if (soundsOn() && soundFor(g)) say(soundFor(g), null, { claudeOnly:true, quiet:true, rate:0.9 }); }
-function stopVoices(){ try { if (speechOK) window.speechSynthesis.cancel(); } catch (e) {} try { if (claudeTTS) claudeTTS.stop(); } catch (e) {} }
+function tileSound(g){
+  var V = hallVoice(), f = V && SAVE.sounds.on !== false && !muted ? V.sound(g) : null;
+  if (f) { say(g, null, { clips:[f], quiet:true }); return; }                                   /* your recorded letter sound */
+  if (soundsOn() && soundFor(g)) say(soundFor(g), null, { claudeOnly:true, quiet:true, rate:0.9 }); }
+function stopVoices(){ try { if (speechOK) window.speechSynthesis.cancel(); } catch (e) {} try { if (claudeTTS) claudeTTS.stop(); } catch (e) {} try { if (window.HallVoice) window.HallVoice.stop(); } catch (e) {} }
 function hush(){ sayTok++; speaking = false; stopVoices(); }
 
 /* ============================================================
