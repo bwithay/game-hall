@@ -6,6 +6,7 @@
 <title>🌍 Ecosystem World</title>
 <meta name="robots" content="noindex,nofollow">
 <script src="../../shared/portal.js" data-home="../../" data-show-when="#overlay"></script>
+<script src="../../shared/voice.js" data-audio="../../audio/"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{width:100%;height:100%;overflow:hidden;background:#123d24;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation;}
@@ -398,6 +399,15 @@ function nextSay(){
  if(!it){SPK.busy=false;return;}
  SPK.busy=true;
  try{
+  /* Recorded voice (Bryan) from the Game Hall shared set. This game has no recorded lines of its own yet,
+     so only a line that is just a number or a word (the counting) plays from recordings. */
+  var HV=window.HallVoice,clips=(HV&&HV.ready())?HV.plan(it.t,{}):null;
+  if(clips){
+   var gen=SPK.gen=(SPK.gen||0)+1,went=false;
+   var finC=function(){if(went||gen!==SPK.gen)return;went=true;if(it.cb)try{it.cb();}catch(e){}nextSay();};
+   setTimeout(finC,4000+clips.length*2500);
+   HV.play(clips,finC);return;
+  }
   var u=new SpeechSynthesisUtterance(it.t);
   u.rate=it.r;u.pitch=1.08;if(SPK.voice)u.voice=SPK.voice;
   var done=false;
@@ -407,7 +417,7 @@ function nextSay(){
   speechSynthesis.speak(u);
  }catch(e){SPK.busy=false;if(it.cb)try{it.cb();}catch(e2){}}
 }
-function sayNow(text,cb,rate){try{if(SPK.ok)speechSynthesis.cancel();}catch(e){}SPK.q=[];SPK.busy=false;say(text,cb,rate);}
+function sayNow(text,cb,rate){try{if(SPK.ok)speechSynthesis.cancel();}catch(e){}try{if(window.HallVoice)window.HallVoice.stop();}catch(e){}SPK.gen=(SPK.gen||0)+1;SPK.q=[];SPK.busy=false;say(text,cb,rate);}
 
 /* ============ SFX (defensive Web Audio) ============ */
 var SFX={ctx:null,enabled:true};
@@ -1204,7 +1214,7 @@ $("muteBtn").onclick=function(){
  S.muteMode=(S.muteMode+1)%3;
  if(S.muteMode===0){SFX.enabled=true;SPK.enabled=true;$("muteBtn").textContent="🔊";toast("Sound on");}
  else if(S.muteMode===1){SFX.enabled=false;SPK.enabled=true;$("muteBtn").textContent="🎵";toast("Music off, voice on");}
- else{SFX.enabled=false;SPK.enabled=false;try{speechSynthesis.cancel();}catch(e){}$("muteBtn").textContent="🔇";toast("All sound off");}
+ else{SFX.enabled=false;SPK.enabled=false;try{speechSynthesis.cancel();}catch(e){}try{if(window.HallVoice)window.HallVoice.stop();}catch(e){}$("muteBtn").textContent="🔇";toast("All sound off");}
 };
 $("profChip").onclick=function(){
  if(!confirm("Switch player? "+S.p.name+"'s world is saved."))return;
