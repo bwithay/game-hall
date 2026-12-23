@@ -96,6 +96,12 @@ button:focus-visible,[tabindex]:focus-visible{outline:4px solid var(--gold);outl
 .tile2.sel{outline:5px solid var(--gold)}
 .tile2.set{background:#37b38a;color:#fff;box-shadow:0 5px 0 #1c7a5c;cursor:default}
 .tile2.hop{animation:hop .45s}
+.tile2.saynow{outline:6px solid var(--gold);transform:scale(1.16);z-index:3;box-shadow:0 6px 0 #c98f12,0 0 22px rgba(255,194,51,.75)}
+.tile2.sayquiet{outline:6px dashed var(--ink-soft);transform:scale(1.08);z-index:3}
+.slots.blend .tile2.set{animation:blend .85s cubic-bezier(.3,1.5,.5,1) both}
+.slots.blend{animation:blendglow .9s ease both}
+@keyframes blend{0%{transform:scale(1)}35%{transform:scale(1.24)}60%{transform:scale(.94)}100%{transform:scale(1)}}
+@keyframes blendglow{0%{filter:drop-shadow(0 0 0 rgba(255,194,51,0))}35%{filter:drop-shadow(0 0 18px rgba(255,194,51,.9))}100%{filter:drop-shadow(0 0 0 rgba(255,194,51,0))}}
 .weed{font-family:var(--display);font-weight:800;font-size:22px;color:#1c7a5c;margin:0}
 .card h2,#win h2{font-family:var(--display);font-weight:800;font-size:clamp(32px,8vw,46px);line-height:1;margin:4px 0 10px;color:var(--coral)}
 #score{font-size:22px;font-weight:700;margin:0 0 4px}
@@ -128,7 +134,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:4px solid var(--gold);outl
   #decks{grid-template-columns:repeat(6,1fr);width:100%}
   .tablet{padding:8px 14px 12px}.slot{height:70px}.tile2{height:66px}#tBody{gap:8px}.padbtn{width:58px;height:58px}
 }
-@media (prefers-reduced-motion:reduce){.tablet,.tile2.hop{animation:none}}
+@media (prefers-reduced-motion:reduce){.tablet,.tile2.hop,.slots.blend,.slots.blend .tile2.set{animation:none}}
 </style>
 </head>
 <body>
@@ -687,9 +693,10 @@ function clearLanes(tl){ return HAZ_LANES.filter(function(l){ return Math.abs(l 
 function spawnHazards(){
   var t = tier(), tl = targetLane(), lanes = shuffle(clearLanes(tl)), i;
   /* anything still ahead of the fish moves out of the new target's lane */
-  for (i=S.hazards.length - 1;i>=0;i--){ var h = S.hazards[i]; if (Math.abs(h.lane - tl) < CLEAR) { if (lanes.length) h.lane = lanes[i % lanes.length]; else S.hazards.splice(i, 1); } }
-  if (S.penny && Math.abs(S.penny.lane - tl) < CLEAR && lanes.length) S.penny.lane = lanes[0];
-  for (i=0;i<S.snacks.length;i++) if (Math.abs(S.snacks[i].lane - tl) < CLEAR && lanes.length) S.snacks[i].lane = lanes[(i + 1) % lanes.length];
+  /* a relane sets a target lane; the object glides there in update, never teleports */
+  for (i=S.hazards.length - 1;i>=0;i--){ var h = S.hazards[i]; if (Math.abs(h.lane - tl) < CLEAR) { if (lanes.length) h.laneT = lanes[i % lanes.length]; else S.hazards.splice(i, 1); } }
+  if (S.penny && Math.abs(S.penny.lane - tl) < CLEAR && lanes.length) S.penny.laneT = lanes[0];
+  for (i=0;i<S.snacks.length;i++) if (Math.abs(S.snacks[i].lane - tl) < CLEAR && lanes.length) S.snacks[i].laneT = lanes[(i + 1) % lanes.length];
   var n = t === 0 ? 0 : (t === 1 ? (Math.random() < 0.6 ? 1 : 0) : 1 + (Math.random() < 0.5 ? 1 : 0));
   n = Math.min(n, lanes.length, Math.max(0, 2 - S.hazards.length));
   for (i=0;i<n;i++){ var type = (t === 2 && i === 0 && Math.random() < 0.5) ? 'shark' : (Math.random() < 0.5 ? 'urchin' : 'jelly');
@@ -776,13 +783,13 @@ function place(tt, tile, slot){
   if (tt.sel) { tt.sel.classList.remove('sel'); tt.sel = null; }
   var tg = S.target, dk = S.deck;
   if (slot.getAttribute('data-g') === tile.getAttribute('data-g')) {
-    slot._full = true; slot.className = slot.className.replace(' ghost', '') + ' full'; tile._set = true; tile.className += ' set'; slot.appendChild(tile);
+    slot._full = true; slot.className = slot.className.replace(' ghost', '') + ' full'; tile._set = true; tile.className += ' set'; slot.appendChild(tile); slot._tile = tile;
     tt.placed++; sfx.set(tt.placed);
     if (tt.placed === tt.ps.length) {
       tt.done = true; tt.unlocked = false; elTB.className = 'locked'; sfx.pearl();
       var went = false; function go(){ if (went) return; went = true; if (S.tangle !== tt) return; S.tangle = null; elT.hidden = true; S.mode = 'play'; showPad(); spawnWave(true, 'Now '); }
-      say('You built it! ' + reinforce(tg.w, dk), function(){ later(go, 250); }, { cap:'You built ' + tg.w + '!', clips:partClips('You built it!', tg.w, dk) });
-      later(go, 12000);
+      celebrate(tt, function(){ later(go, 300); });
+      later(go, 20000);
     }
     return true;
   }
@@ -792,6 +799,43 @@ function place(tt, tile, slot){
   say('Try saying the word again. ' + r.replace(/!$/, '.'), null, { flash:tg.w, rate:0.85 });
   return false;
 }
+/* built-word celebration: each tile lights up as its sound is said, then the whole
+   word pulses together while it is read back, a visual cue for blending */
+var RC = (typeof reefClips === 'function') ? reefClips : function(){ return null; };
+function celebrate(tt, done){
+  var tg = S.target, dk = S.deck, ps = tt.ps, idx = 0, blended = false;
+  function live(){ return S.tangle === tt; }
+  function tileAt(k){ return tt.slots[k] && tt.slots[k]._tile; }
+  function mark(k, cls){ var t = tileAt(k); try { if (t) t.classList.add(cls); } catch (e) {} }
+  function unmark(k){ var t = tileAt(k); try { if (t) { t.classList.remove('saynow'); t.classList.remove('sayquiet'); } } catch (e) {} }
+  function blend(){
+    if (blended) return; blended = true;
+    if (!live()) { if (done) done(); return; }
+    for (var k = 0; k < ps.length; k++) unmark(k);
+    try { var row = tt.slots[0] && tt.slots[0].parentNode;
+      if (row) { for (var j = 0; j < ps.length; j++) { var t2 = tileAt(j); if (t2) t2.style.animationDelay = (j*70) + 'ms'; }
+        row.className = 'slots blend'; } } catch (e) {}
+    for (var n = 0; n < ps.length && n < 6; n++) tone(523*Math.pow(1.122, n), 0.12, 'triangle', 0.14, n*0.07);
+    say('You built it! ' + tg.w + '!', done, { cap:'You built ' + tg.w + '!', clips:RC('You built it! ' + tg.w + '.') });
+  }
+  function step(){
+    if (blended) return;
+    if (!live()) { blend(); return; }
+    if (idx >= ps.length) { later(blend, 150); return; }
+    var p = ps[idx], k = idx; idx++;
+    function next(){ unmark(k); step(); }
+    if (p.kind === 'name') { mark(k, 'saynow'); say(p.g.toUpperCase() + '.', next, { quiet:true, rate:0.9 }); return; }
+    if (p.kind === 'silent') { mark(k, 'sayquiet'); say('Magic e.', next, { quiet:true, clips:RC('Magic e.') }); return; }
+    var V = (typeof hallVoice === 'function') ? hallVoice() : null, f = (V && SAVE.sounds.on !== false) ? V.sound(p.key) : null;
+    if (f) { mark(k, 'saynow'); say(p.g, next, { clips:[f], quiet:true }); return; }
+    if (soundsOn() && soundFor(p.key)) { mark(k, 'saynow'); say(soundFor(p.key), next, { claudeOnly:true, quiet:true, rate:0.9 }); return; }
+    /* no voice for sounds here: the highlight alone walks the word */
+    mark(k, 'saynow'); later(next, 420);
+  }
+  later(blend, 15000);                                 /* net: the word always gets read */
+  step();
+}
+
 function openWin(){
   S.mode = 'win'; S.wave = []; S.hazards = []; $('pad').hidden = true; $('bubble').hidden = true;
   SAVE.decks[S.deck.id] = (SAVE.decks[S.deck.id] || 0) + 1; save();
@@ -839,12 +883,16 @@ function update(dt){
   }
   if (S.missT > 0) { S.missT -= dt; if (S.missT <= 0) spawnWave(true); }
   /* hazards: a bump only makes steering sluggish for a moment, nothing is lost */
-  for (i=S.hazards.length - 1;i>=0;i--){ var h = S.hazards[i]; h.x -= sp*h.mul*dt; h.y = laneY(h.lane) + Math.sin(S.time*1.4 + h.bob)*Math.min(h.type === 'jelly' ? 22 : 6, (playBot() - playTop())*0.04);
+  for (i=S.hazards.length - 1;i>=0;i--){ var h = S.hazards[i]; h.x -= sp*h.mul*dt;
+    if (h.laneT !== undefined) { h.lane += (h.laneT - h.lane)*Math.min(1, dt*2.2); if (Math.abs(h.laneT - h.lane) < 0.004) { h.lane = h.laneT; delete h.laneT; } }
+    h.y = laneY(h.lane) + Math.sin(S.time*1.4 + h.bob)*Math.min(h.type === 'jelly' ? 22 : 6, (playBot() - playTop())*0.04);
     if (h.hit) { h.fade += dt*2; if (h.fade >= 1) { S.hazards.splice(i, 1); continue; } }
     else if (S.bigT <= 0 && S.slowT <= 0) { var dx = h.x - fishX(), dy = h.y - fishY(); if (dx*dx + dy*dy < 52*52) { h.hit = true; S.slowT = 1.6; sfx.bump(); burst(fishX(), fishY(), '#bcd4e6', 10); S.ty = clamp(S.ty + (fishY() < h.y ? -0.16 : 0.16), 0, 1); } }
     if (h.x < -200) S.hazards.splice(i, 1); }
   /* the kids' design: a penny makes you giant, then snack fish swim in */
-  if (S.penny) { var p = S.penny; p.x -= sp*0.9*dt; p.y = laneY(p.lane);
+  if (S.penny) { var p = S.penny; p.x -= sp*0.9*dt;
+    if (p.laneT !== undefined) { p.lane += (p.laneT - p.lane)*Math.min(1, dt*2.2); if (Math.abs(p.laneT - p.lane) < 0.004) { p.lane = p.laneT; delete p.laneT; } }
+    p.y = laneY(p.lane);
     if (S.parts.length < 60 && Math.random() < dt*7) S.parts.push({ k:'dot', x:p.x + 14, y:p.y + (Math.random() - 0.5)*18, vx:40, vy:-24, life:0, max:0.5, s:3, c:'#ffd77a' });
     if (Math.abs(p.x - m.x) < 34*S.scale && Math.abs(p.y - m.y) < 40*S.scale) { S.penny = null; S.bigT = 8; S.mouth = 1; S.pop = 0.45; sfx.penny(); burst(m.x, m.y, '#f0a04a', 26);
       S.parts.push({ k:'ring', x:m.x, y:m.y, vx:0, vy:0, life:0, max:0.6, s:72, c:'#ffd77a' });
@@ -857,11 +905,12 @@ function update(dt){
         col:k === 1 ? { base:'#a0673f', light:'#d19a6a', dark:'#6e4426', fin:'#6e4426' } : { base:'#e05a4e', light:'#ff9a8a', dark:'#a8382e', fin:'#a8382e' } }); } }
     else if (p.x < -100) S.penny = null; }
   for (i=S.snacks.length - 1;i>=0;i--){ var sn = S.snacks[i]; sn.x -= (sn.vx || sp*1.05)*dt;
+    if (sn.laneT !== undefined) { sn.lane += (sn.laneT - sn.lane)*Math.min(1, dt*2.2); if (Math.abs(sn.laneT - sn.lane) < 0.004) { sn.lane = sn.laneT; delete sn.laneT; } }
     if (S.bigT > 0 && Math.abs(sn.x - m.x) < 320) {
       /* near the giant fish a snack steers toward its mouth, unless the target word capsule is close by */
       var onTarget = false;
       for (var w2=0;w2<S.wave.length;w2++){ var c2 = S.wave[w2]; if (c2.alive && c2.isTarget && Math.abs(c2.x - sn.x) < 180) { onTarget = true; break; } }
-      if (!onTarget) sn.lane += (S.y - sn.lane)*Math.min(1, dt*2.6);
+      if (!onTarget) { sn.lane += (S.y - sn.lane)*Math.min(1, dt*2.6); delete sn.laneT; }
       if (S.parts.length < 60 && Math.random() < dt*3) S.parts.push({ k:'dot', x:sn.x + 16, y:laneY(sn.lane) - 10, vx:30, vy:-40, life:0, max:0.45, s:2.5, c:'rgba(255,255,255,.8)' });
     }
     sn.y = laneY(sn.lane);
