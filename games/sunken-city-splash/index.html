@@ -71,6 +71,17 @@ button:focus-visible{outline:4px solid var(--gold);outline-offset:3px}
 .slot.ghost::after{content:attr(data-g);color:rgba(13,43,69,.22)}
 .tile2{min-width:66px;height:74px;border:0;border-radius:14px;background:#fff;font-size:44px;font-weight:700;line-height:1;padding:0 10px 6px;box-shadow:0 6px 0 #c5d3e0,0 0 0 3px #dde7f0 inset}
 .tile2.used{visibility:hidden}
+.tile2.snd{opacity:.55}.tile2.snd.lit{opacity:1;background:#37b38a;color:#fff;box-shadow:0 6px 0 #1c7a5c}
+.tray.row{flex-wrap:nowrap;transition:gap .35s}.tray.row.join{gap:0}.tray.row.join .tile2{border-radius:0}.tray.row.join .tile2:first-child{border-radius:14px 0 0 14px}.tray.row.join .tile2:last-child{border-radius:0 14px 14px 0}
+.slot.swap{animation:pop-in .4s cubic-bezier(.3,1.5,.5,1)}.slot.aim{box-shadow:0 0 0 5px var(--gold)}
+.choices.emo{grid-template-columns:repeat(3,1fr)}.choices.emo .choice{font-size:54px;min-height:88px;box-shadow:0 6px 0 #c5d3e0,0 0 0 4px var(--gold) inset}
+.sent{font-family:var(--read);font-weight:700;font-size:36px;line-height:1.3;text-align:center;color:var(--ink)}.sent span{padding:0 4px;border-radius:8px}.sent span.on{background:var(--gold)}
+.choices.pics{grid-template-columns:repeat(3,1fr)}.choices.pics .choice{padding:5px;min-height:0;box-shadow:0 6px 0 #c5d3e0,0 0 0 4px var(--gold) inset}
+.choices.pics canvas{display:block;width:100%;height:auto;border-radius:12px;pointer-events:none}
+#tab.side .choices.pics{grid-template-columns:1fr;justify-items:center}#tab.side .choices.pics .choice{width:min(100%,27vh)}
+#tab.side.wide{width:min(520px,48%)}
+@media (max-width:620px){.sent{font-size:28px}.choices.emo .choice{font-size:44px;min-height:72px}}
+@media (max-height:520px){.sent{font-size:25px;line-height:1.15}#tab.side.wide{width:min(540px,60%)}#tab.side .choices.pics{grid-template-columns:repeat(3,1fr)}#tab.side .choices.pics .choice{width:100%}.choices.emo .choice{font-size:40px;min-height:60px}}
 .tile2.glow{animation:glow .9s ease-in-out infinite;box-shadow:0 0 0 6px var(--gold),0 6px 0 #c5d3e0}
 #lcue{position:absolute;right:12px;top:76px;width:min(170px,32vh);background:rgba(255,253,245,.97);border:4px solid var(--ink);border-radius:22px;padding:8px 12px 2px;box-shadow:0 8px 0 rgba(6,30,60,.25);pointer-events:none}
 #lcue.side{right:calc(min(420px,40%) + 30px);top:50%;transform:translateY(-50%)}
@@ -522,7 +533,7 @@ var SOUND_DEFAULT = { a:'aa', e:'eh', i:'ih', o:'ah', u:'uh', b:'buh', c:'kuh', 
 var CREATURES = [['🐢','Sea turtle'],['🐙','Octopus'],['🦀','Crab'],['🐬','Dolphin'],['🐠','Clownfish'],['🐳','Whale'],['🐡','Pufferfish'],['🦈','Shark'],['🦦','Sea otter'],['🦞','Lobster'],['🦭','Sea lion'],['🦑','Squid']];
 var BOATS = ['#FF6B57', '#FFC233', '#37B38A', '#1596C7'];
 var RID = { noah:{ shirt:'#1fb5a8', hair:'#5a3418', name:'Noah' }, josiah:{ shirt:'#f2b632', hair:'#3a2412', name:'Josiah' } };
-var SKILLS = { count:'Counting on', tens:'Ten more', sub:'Subtracting', add:'Adding', missing:'Missing number', read:'Reading words', seg:'Hearing sounds (Sound Hops)', spell:'Spelling (Spell Drop)' };
+var SKILLS = { count:'Counting on', tens:'Ten more', sub:'Subtracting', add:'Adding', missing:'Missing number', read:'Reading words', blend:'Blending (Blend Lift)', seg:'Hearing sounds (Sound Hops)', swap:'Changing a sound (Sound Swap)', spell:'Spelling (Spell Drop)', sent:'Sentences (Sentence Tower)' };
 
 /* ============================================================
    MATH LAYER: pure generators, random source passed in
@@ -643,10 +654,220 @@ function genSpell(who, lvl, og, r, used, bdOK){
 }
 
 /* ============================================================
+   SENTENCE PICTURES: small flat drawings. Any thing can sit on any other thing, and anything can go in a container.
+   Each drawing has its origin at bottom centre and grows upward (negative y). c is its main colour.
+   ============================================================ */
+var PINK = '#17324d';
+function pf(g, fill){ g.fillStyle = fill; g.fill(); g.stroke(); }
+function pov(g, x, y, rx, ry){ g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 6.2832); }
+function pbox(g, x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r); g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h); g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath(); }
+function ppoly(g, pts){ g.beginPath(); g.moveTo(pts[0], pts[1]); for (var i=2;i<pts.length;i+=2) g.lineTo(pts[i], pts[i + 1]); g.closePath(); }
+function pline(g, pts, col, w){ g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(pts[0], pts[1]); for (var i=2;i<pts.length;i+=2) g.lineTo(pts[i], pts[i + 1]); g.strokeStyle = PINK; g.lineWidth = w + 5; g.stroke(); g.strokeStyle = col; g.lineWidth = w; g.stroke(); g.restore(); }
+function pcurve(g, x0, y0, cx, cy, x1, y1, col, w){ g.save(); g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x1, y1); g.strokeStyle = PINK; g.lineWidth = w + 5; g.stroke(); g.strokeStyle = col; g.lineWidth = w; g.stroke(); g.restore(); }
+function pdot(g, x, y, r, col){ g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fillStyle = col || PINK; g.fill(); }
+function pshade(c){ return c === '#e03a3a' ? '#b32626' : 'rgba(23,50,77,.22)'; }
+var PICS = {
+  cat: { c:'#8c99ab', hw:48, h:100, top:-50, draw:function(g, c){
+    pcurve(g, -28, -12, -62, -16, -50, -56, c, 8);
+    pov(g, -4, -28, 34, 28); pf(g, c);
+    ppoly(g, [8, -78, 12, -102, 26, -84]); pf(g, c); ppoly(g, [28, -86, 42, -102, 44, -76]); pf(g, c);
+    pov(g, 26, -64, 22, 20); pf(g, c);
+    pdot(g, 18, -67, 3.2); pdot(g, 34, -67, 3.2); ppoly(g, [23, -60, 29, -60, 26, -56]); g.fillStyle = '#f08fa6'; g.fill();
+    g.lineWidth = 1.6; g.beginPath(); g.moveTo(12, -58); g.lineTo(-2, -60); g.moveTo(12, -55); g.lineTo(-1, -53); g.moveTo(40, -58); g.lineTo(54, -60); g.moveTo(40, -55); g.lineTo(53, -53); g.stroke(); g.lineWidth = 3;
+    pov(g, 4, -4, 9, 5); pf(g, c); pov(g, -16, -4, 9, 5); pf(g, c); } },
+  rat: { c:'#7d7391', hw:56, h:52, top:-36, draw:function(g, c){
+    pcurve(g, -34, -10, -66, 0, -62, -34, '#f3a7b5', 4);
+    pov(g, -4, -20, 36, 20); pf(g, c);
+    ppoly(g, [20, -34, 58, -16, 22, -6]); pf(g, c);
+    pov(g, 18, -40, 11, 11); pf(g, '#f3a7b5'); pov(g, 2, -40, 9, 9); pf(g, '#f3a7b5');
+    pdot(g, 34, -24, 3); pdot(g, 57, -16, 4, '#f08fa6');
+    g.lineWidth = 1.6; g.beginPath(); g.moveTo(50, -18); g.lineTo(62, -26); g.moveTo(50, -14); g.lineTo(64, -10); g.stroke(); g.lineWidth = 3;
+    pov(g, 12, -2, 8, 4); pf(g, '#f3a7b5'); pov(g, -20, -2, 8, 4); pf(g, '#f3a7b5'); } },
+  dog: { c:'#6b4a2f', hw:58, h:92, top:-62, draw:function(g, c){
+    pcurve(g, -40, -52, -58, -70, -50, -86, c, 8);
+    pbox(g, -34, -26, 12, 26, 5); pf(g, c); pbox(g, -18, -26, 12, 26, 5); pf(g, c); pbox(g, 10, -26, 12, 26, 5); pf(g, c); pbox(g, 26, -26, 12, 26, 5); pf(g, c);
+    pbox(g, -42, -64, 84, 42, 20); pf(g, c);
+    pbox(g, 22, -92, 38, 36, 14); pf(g, c); pbox(g, 44, -76, 24, 18, 8); pf(g, '#f1dcc0');
+    pov(g, 24, -76, 8, 17); pf(g, pshade(c) === '#b32626' ? '#b32626' : '#3d2a1a');
+    pdot(g, 42, -80, 3.2); pdot(g, 66, -72, 4.5); } },
+  pig: { c:'#f4a6b8', hw:54, h:76, top:-64, draw:function(g, c){
+    g.save(); g.lineCap = 'round'; g.beginPath(); g.arc(-52, -40, 7, 0.6, 5.4); g.strokeStyle = PINK; g.lineWidth = 6; g.stroke(); g.strokeStyle = c; g.lineWidth = 3; g.stroke(); g.restore();
+    pbox(g, -30, -16, 13, 16, 4); pf(g, c); pbox(g, 14, -16, 13, 16, 4); pf(g, c);
+    pov(g, -4, -38, 46, 30); pf(g, c);
+    ppoly(g, [10, -62, 16, -80, 28, -64]); pf(g, c); ppoly(g, [30, -64, 42, -78, 46, -58]); pf(g, c);
+    pov(g, 44, -40, 14, 11); pf(g, c === '#e03a3a' ? '#f08a8a' : '#f7c3cf'); pdot(g, 40, -40, 2.6); pdot(g, 48, -40, 2.6);
+    pdot(g, 24, -50, 3.2); } },
+  hen: { c:'#fff3d6', hw:46, h:92, top:-58, draw:function(g, c){
+    pline(g, [-6, -18, -6, -2, -14, -2], '#f0a020', 3); pline(g, [10, -18, 10, -2, 2, -2], '#f0a020', 3);
+    g.beginPath(); g.moveTo(-46, -58); g.quadraticCurveTo(-50, -14, 0, -14); g.quadraticCurveTo(38, -14, 36, -52); g.quadraticCurveTo(30, -44, 10, -48); g.quadraticCurveTo(-20, -50, -46, -58); g.closePath(); pf(g, c);
+    pov(g, 28, -66, 16, 17); pf(g, c);
+    g.beginPath(); g.arc(20, -84, 6, 0, 6.2832); g.arc(29, -87, 6, 0, 6.2832); g.arc(37, -83, 6, 0, 6.2832); pf(g, '#c62828');
+    ppoly(g, [42, -68, 58, -63, 42, -58]); pf(g, '#f0a020'); pov(g, 40, -52, 4, 7); pf(g, '#c62828');
+    pdot(g, 32, -69, 3);
+    g.beginPath(); g.moveTo(-22, -40); g.quadraticCurveTo(-4, -20, 16, -38); g.stroke(); } },
+  bug: { c:'#4caf50', hw:44, h:58, top:-48, draw:function(g, c){
+    g.save(); g.lineCap = 'round'; g.strokeStyle = PINK; g.lineWidth = 4; g.beginPath();
+    g.moveTo(-26, -30); g.lineTo(-44, -40); g.moveTo(-30, -20); g.lineTo(-48, -18); g.moveTo(-24, -10); g.lineTo(-42, 0); g.moveTo(26, -30); g.lineTo(44, -40); g.moveTo(30, -20); g.lineTo(48, -18); g.moveTo(24, -10); g.lineTo(42, 0);
+    g.moveTo(-6, -50); g.lineTo(-14, -62); g.moveTo(6, -50); g.lineTo(14, -62); g.stroke(); g.restore(); pdot(g, -14, -62, 3); pdot(g, 14, -62, 3);
+    pov(g, 0, -44, 15, 11); pf(g, '#2b3a4a');
+    pov(g, 0, -22, 30, 23); pf(g, c); g.beginPath(); g.moveTo(0, -44); g.lineTo(0, 0); g.stroke();
+    pdot(g, -13, -28, 4.5, pshade(c)); pdot(g, 13, -28, 4.5, pshade(c)); pdot(g, -12, -12, 4, pshade(c)); pdot(g, 12, -12, 4, pshade(c));
+    pdot(g, -6, -47, 2.2, '#fff'); pdot(g, 6, -47, 2.2, '#fff'); } },
+  man: { c:'#3f7fd0', hw:36, h:124, top:-122, draw:function(g, c){
+    pbox(g, -16, -46, 13, 44, 4); pf(g, '#2e3f5c'); pbox(g, 3, -46, 13, 44, 4); pf(g, '#2e3f5c');
+    pov(g, -11, -3, 11, 5); pf(g, '#3b2a20'); pov(g, 11, -3, 11, 5); pf(g, '#3b2a20');
+    pline(g, [-20, -82, -32, -56], c, 9); pline(g, [20, -82, 32, -56], c, 9); pdot(g, -33, -52, 6, '#f1c9a5'); pdot(g, 33, -52, 6, '#f1c9a5');
+    pbox(g, -21, -90, 42, 48, 10); pf(g, c);
+    pov(g, 0, -106, 17, 17); pf(g, '#f1c9a5');
+    g.beginPath(); g.arc(0, -110, 17, 3.3, 6.1); g.lineTo(0, -112); g.closePath(); pf(g, '#4a3424');
+    pdot(g, -6, -106, 2.4); pdot(g, 6, -106, 2.4); g.beginPath(); g.arc(0, -101, 6, 0.3, 2.84); g.stroke(); } },
+  box: { c:'#3fa7a0', hw:54, h:70, top:-70, cont:{ rim:-58, hw:44, front:function(g, c){ pbox(g, -54, -58, 108, 58, 5); pf(g, c); g.beginPath(); g.moveTo(-54, -38); g.lineTo(54, -38); g.moveTo(-54, -19); g.lineTo(54, -19); g.stroke(); } },
+    draw:function(g, c){ pbox(g, -48, -70, 96, 30, 4); pf(g, pshade(c) === '#b32626' ? '#b32626' : '#2c7d78'); this.cont.front(g, c); } },
+  bed: { c:'#5b8fd6', hw:68, h:76, top:-46, cont:{ rim:-50, hw:30, x:-22, front:function(g, c){ pbox(g, -40, -52, 100, 30, 8); pf(g, c); pbox(g, 56, -58, 10, 58, 3); pf(g, '#8a5a34'); } },
+    draw:function(g, c){ pbox(g, -68, -76, 12, 76, 3); pf(g, '#8a5a34'); pbox(g, -58, -22, 116, 12, 3); pf(g, '#8a5a34');
+      pbox(g, -58, -40, 116, 20, 6); pf(g, '#f4f1e8'); pbox(g, -54, -52, 34, 16, 7); pf(g, '#ffffff'); pbox(g, -16, -48, 76, 26, 8); pf(g, c); pbox(g, 56, -58, 10, 58, 3); pf(g, '#8a5a34'); } },
+  log: { c:'#5b4030', hw:62, h:46, top:-46, draw:function(g, c){
+    pbox(g, -60, -46, 108, 46, 20); pf(g, c); g.beginPath(); g.moveTo(-40, -30); g.lineTo(-6, -30); g.moveTo(-20, -14); g.lineTo(20, -14); g.stroke();
+    pov(g, 46, -23, 14, 23); pf(g, c === '#e03a3a' ? '#f2a0a0' : '#d8b98c'); pov(g, 46, -23, 7, 12); g.stroke(); } },
+  mat: { c:'#8e5fc4', hw:66, h:16, top:-12, draw:function(g, c){
+    g.save(); g.lineCap = 'round'; g.strokeStyle = PINK; g.lineWidth = 3; g.beginPath(); for (var i=0;i<6;i++){ g.moveTo(-66, -14 + i*2.6); g.lineTo(-76, -14 + i*2.6); g.moveTo(66, -14 + i*2.6); g.lineTo(76, -14 + i*2.6); } g.stroke(); g.restore();
+    pbox(g, -66, -16, 132, 16, 5); pf(g, c); pbox(g, -50, -12, 100, 8, 3); pf(g, c === '#e03a3a' ? '#f2a0a0' : '#c9a7ec'); } },
+  tub: { c:'#f4f8fb', hw:66, h:62, top:-58, cont:{ rim:-56, hw:44, front:function(g, c){ g.beginPath(); g.moveTo(-60, -50); g.lineTo(60, -50); g.quadraticCurveTo(58, -8, 30, -8); g.lineTo(-30, -8); g.quadraticCurveTo(-58, -8, -60, -50); g.closePath(); pf(g, c); pbox(g, -66, -58, 132, 12, 6); pf(g, c === '#e03a3a' ? '#b32626' : '#7db7e0'); } },
+    draw:function(g, c){ pov(g, -36, -5, 9, 6); pf(g, '#c9a227'); pov(g, 36, -5, 9, 6); pf(g, '#c9a227'); this.cont.front(g, c); } },
+  van: { c:'#f2c230', hw:70, h:84, top:-84, cont:{ rim:-44, fix:-44, hw:22, x:26, win:[4, -74, 46, 32], front:function(g, c){} },
+    draw:function(g, c){ pbox(g, -70, -84, 132, 66, 12); pf(g, c); pbox(g, 56, -50, 16, 32, 6); pf(g, c);
+      pbox(g, 4, -74, 46, 32, 6); pf(g, '#cfe9f7'); pbox(g, -58, -74, 50, 32, 6); pf(g, pshade(c) === '#b32626' ? '#b32626' : '#d8a61e'); g.beginPath(); g.moveTo(-2, -78); g.lineTo(-2, -22); g.stroke();
+      pov(g, -38, -14, 15, 15); pf(g, '#2b3a4a'); pdot(g, -38, -14, 6, '#c8d3dc'); pov(g, 34, -14, 15, 15); pf(g, '#2b3a4a'); pdot(g, 34, -14, 6, '#c8d3dc'); } },
+  cup: { c:'#4a90d9', hw:44, h:62, top:-62, cont:{ rim:-56, hw:30, front:function(g, c){ g.beginPath(); g.moveTo(-34, -56); g.lineTo(26, -56); g.lineTo(22, -6); g.quadraticCurveTo(22, 0, 14, 0); g.lineTo(-22, 0); g.quadraticCurveTo(-30, 0, -30, -6); g.closePath(); pf(g, c); } },
+    draw:function(g, c){ g.save(); g.lineCap = 'round'; g.beginPath(); g.arc(28, -30, 15, -1.3, 1.3); g.strokeStyle = PINK; g.lineWidth = 13; g.stroke(); g.strokeStyle = c; g.lineWidth = 7; g.stroke(); g.restore();
+      pov(g, -4, -56, 30, 7); pf(g, pshade(c) === '#b32626' ? '#b32626' : '#2f6fb3'); this.cont.front(g, c); } },
+  pot: { c:'#59636e', hw:64, h:58, top:-58, cont:{ rim:-58, hw:42, front:function(g, c){ pbox(g, -46, -50, 92, 50, 12); pf(g, c); pbox(g, -52, -58, 104, 12, 5); pf(g, c === '#e03a3a' ? '#b32626' : '#3a424b'); } },
+    draw:function(g, c){ pbox(g, -66, -44, 18, 10, 4); pf(g, '#2b3138'); pbox(g, 48, -44, 18, 10, 4); pf(g, '#2b3138'); this.cont.front(g, c); } },
+  pan: { c:'#3a424b', hw:70, h:24, top:-22, cont:{ rim:-18, hw:40, x:-18, front:function(g, c){ g.beginPath(); g.moveTo(-64, -18); g.lineTo(30, -18); g.quadraticCurveTo(28, 0, 14, 0); g.lineTo(-48, 0); g.quadraticCurveTo(-62, 0, -64, -18); g.closePath(); pf(g, c); } },
+    draw:function(g, c){ pbox(g, 26, -22, 52, 9, 4); pf(g, '#8a5a34'); pbox(g, -68, -24, 102, 8, 4); pf(g, c === '#e03a3a' ? '#b32626' : '#252b32'); this.cont.front(g, c); } },
+  hat: { c:'#8e5fc4', hw:58, h:60, top:-60, draw:function(g, c){
+    pov(g, 0, -8, 58, 9); pf(g, c); pbox(g, -30, -60, 60, 52, 8); pf(g, c); pbox(g, -30, -24, 60, 12, 2); pf(g, c === '#e03a3a' ? '#7a1616' : '#f2c230'); } },
+  cap: { c:'#2f8f5b', hw:56, h:44, top:-44, draw:function(g, c){
+    pbox(g, 20, -14, 46, 11, 5); pf(g, pshade(c) === '#b32626' ? '#b32626' : '#1e6a41');
+    g.beginPath(); g.moveTo(-40, -4); g.quadraticCurveTo(-42, -44, 0, -44); g.quadraticCurveTo(36, -44, 36, -4); g.closePath(); pf(g, c);
+    pdot(g, -2, -44, 5, PINK); g.beginPath(); g.moveTo(-2, -42); g.quadraticCurveTo(-14, -26, -14, -4); g.moveTo(-2, -42); g.quadraticCurveTo(12, -26, 12, -4); g.stroke(); } },
+  bag: { c:'#e8873a', hw:42, h:86, top:-64, cont:{ rim:-64, hw:32, front:function(g, c){ ppoly(g, [-40, -64, 40, -64, 34, 0, -34, 0]); pf(g, c); pbox(g, -16, -40, 32, 20, 4); pf(g, c === '#e03a3a' ? '#f2a0a0' : '#f6c08e'); } },
+    draw:function(g, c){ g.save(); g.lineCap = 'round'; g.beginPath(); g.arc(0, -64, 20, 3.1416, 6.2832); g.strokeStyle = PINK; g.lineWidth = 10; g.stroke(); g.strokeStyle = '#8a5a34'; g.lineWidth = 5; g.stroke(); g.restore();
+      ppoly(g, [-36, -64, 36, -64, 30, -52, -30, -52]); pf(g, pshade(c) === '#b32626' ? '#b32626' : '#b5601f'); this.cont.front(g, c); } }
+};
+var PRED = '#e03a3a';
+/* which place words a thing takes: a pan is too shallow to tell in from on, so it is always in */
+function picPrep(n){ var T = PICS[n]; return !T.cont ? 'on' : (n === 'pan' ? 'in' : 'both'); }
+function drawThing(g, n, adj, s){ var T = PICS[n]; g.save(); g.scale(s, s); g.strokeStyle = PINK; g.lineWidth = 3; g.lineJoin = 'round'; T.draw(g, adj === 'red' ? PRED : T.c); g.restore(); }
+function drawDrips(g, hw, h, s){ g.save(); g.scale(s, s); var pts = [[-hw - 6, -h*0.7], [hw + 8, -h*0.8], [-hw*0.4, -h - 14], [hw*0.5, -h - 10], [-hw - 12, -h*0.3], [hw + 12, -h*0.35], [0, -h*0.45], [-hw*0.5, -h*0.15]], i, x, y;
+  for (i=0;i<pts.length;i++){ x = pts[i][0]; y = pts[i][1]; g.beginPath(); g.moveTo(x, y - 11); g.quadraticCurveTo(x + 8, y + 2, x, y + 5); g.quadraticCurveTo(x - 8, y + 2, x, y - 11); g.closePath(); g.fillStyle = '#3aa0ea'; g.fill(); g.strokeStyle = '#1b6fb3'; g.lineWidth = 2; g.stroke(); }
+  g.restore(); }
+/* one picture: spec = { a, aa, p, b, ba }. Without b it is just the one thing. */
+function drawScene(g, W, H, sp){
+  var A = PICS[sp.a], Bn = sp.b ? PICS[sp.b] : null, sa = sp.aa === 'big' ? 1.3 : (sp.ba === 'big' ? 0.74 : 1), sb = sp.ba === 'big' ? 1.3 : (sp.aa === 'big' ? 0.74 : 1), ax = 0, ay = 0, wid, hei, k, C;
+  if (!Bn && sp.aa === 'big') sa = 1.3; if (!Bn && sp.small) sa = 0.62;
+  if (Bn && sp.p === 'in') { C = Bn.cont; sa = Math.min(1, C.hw/A.hw)*sb; ax = (C.x || 0)*sb; ay = C.fix ? C.fix*sb + A.h*sa*0.5 : Math.min(-4*sb, C.rim*sb + A.h*sa*0.5); }          /* the top half always shows over the rim */
+  else if (Bn) ay = Bn.top*sb;
+  wid = Bn ? Math.max(Bn.hw*sb, Math.abs(ax) + A.hw*sa)*2 : A.hw*sa*2; hei = Bn ? Math.max(Bn.h*sb, -ay + A.h*sa) : A.h*sa;
+  k = Math.min(W*0.8/wid, H*0.76/hei, Bn ? 9 : H*0.0052/ (sp.fix ? 1 : 1)); if (!Bn) k = Math.min(W*0.8/(A.hw*2*1.3), H*0.76/(Math.max(A.h, 60)*1.3));       /* a lone thing keeps one scale, so big really is bigger */
+  g.fillStyle = '#eaf5fc'; g.fillRect(0, 0, W, H); g.fillStyle = '#cfe3b4'; g.fillRect(0, H*0.86, W, H*0.14); g.fillStyle = 'rgba(23,50,77,.12)'; g.fillRect(0, H*0.86, W, 3);
+  g.save(); g.translate(W/2, H*0.9); g.scale(k, k);
+  if (sp.aa === 'wet' && !Bn || sp.ba === 'wet') { g.fillStyle = 'rgba(58,160,234,.45)'; g.beginPath(); g.ellipse(0, 2, (Bn ? Bn.hw*sb : A.hw*sa) + 16, 7, 0, 0, 6.2832); g.fill(); }
+  if (Bn) { drawThing(g, sp.b, sp.ba, sb); if (sp.ba === 'wet') drawDrips(g, Bn.hw, Bn.h, sb); }
+  g.save(); g.translate(ax, ay);
+  if (Bn && sp.p === 'in' && C.win) { g.save(); g.beginPath(); g.rect(C.win[0]*sb - ax, C.win[1]*sb - ay, C.win[2]*sb, C.win[3]*sb); g.clip(); drawThing(g, sp.a, sp.aa, sa); g.restore(); }
+  else drawThing(g, sp.a, sp.aa, sa);
+  if (sp.aa === 'wet') drawDrips(g, A.hw, A.h, sa);
+  g.restore();
+  if (Bn && sp.p === 'in' && !C.win) { g.save(); g.scale(sb, sb); g.strokeStyle = PINK; g.lineWidth = 3; g.lineJoin = 'round'; C.front(g, sp.ba === 'red' ? PRED : Bn.c); g.restore(); if (sp.ba === 'wet') drawDrips(g, Bn.hw, Bn.h, sb); }
+  g.restore();
+}
+
+/* Each reading skill has its own level and its own range for each boy. */
+var RL = { blend:{ noah:[1, 3], josiah:[1, 3] }, seg:{ noah:[1, 2], josiah:[1, 3] }, swap:{ noah:[1, 2], josiah:[1, 2] }, spell:{ noah:[1, 3], josiah:[1, 3] }, sent:{ noah:[1, 3], josiah:[2, 5] } };
+var BLEND_STEPS = { noah:[2, 3, 5], josiah:[5, 6, 8] }, BLEND_SKIP = { zap:1, yum:1, hot:1, cop:1, cut:1, gun:1 };
+function sharedG(a, b){ var n = 0; for (var i=0;i<Math.min(a.length, b.length);i++) if (a[i] === b[i]) n++; return n; }
+/* Blend Lift: tap each sound, then pick the picture of the word. The voice never says the word first. */
+function genBlend(who, lvl, og, r, used){
+  var st = clamp(Math.min(BLEND_STEPS[who][clamp(lvl, 1, 3) - 1], Math.max(og, 2)), 2, 9), t, tries = 0;
+  var pool = BANK.filter(function(x){ return x.e && x.s >= 1 && x.s <= st && !BLEND_SKIP[x.w] && !/x|qu/.test(x.w); }), list = pool.filter(function(x){ return x.s >= st - 1; });
+  if (list.length < 6 || r() < 0.4) list = pool;
+  do { t = list[Math.floor(r()*list.length)]; tries++; } while (used && used[t.w] && tries < 12);
+  var toks = graphemes(t.w, st), rest = shuffle(pool.filter(function(x){ return x.w !== t.w && x.e !== t.e; }), r).map(function(x){ return { x:x, k:sharedG(toks, graphemes(x.w, st)) }; });
+  rest.sort(function(a, b){ return b.k - a.k; });                                  /* the closest look-alikes first: cat, cap, can */
+  var ch = [t, rest[0].x, rest[1].x];
+  return { kind:'blend', skill:'blend', w:t.w, e:t.e, toks:toks, ans:t.w, choices:shuffle(ch, r).map(function(x){ return { w:x.w, e:x.e }; }) };
+}
+/* Sound Swap: one sound changes and the word becomes a new word. links walks a chain: mat, met, net. */
+function swapWords(st){ return BANK.filter(function(x){ return x.s >= 1 && x.s <= st && !SKIP[x.w] && !/x|qu/.test(x.w) && graphemes(x.w, st).length === 3; }); }
+function genSwap(who, lvl, og, r, chain, bdOK){
+  var first = who === 'noah' && lvl <= 1, st = clamp(Math.min(who === 'noah' ? 2 : (lvl >= 2 ? 6 : 5), Math.max(og, 1)), 1, 6), words = swapWords(st), i, j, cur, ct, nb, to, tt, pos;
+  function nbrs(w){ var a = graphemes(w, st), out = []; for (var q=0;q<words.length;q++){ var b = graphemes(words[q].w, st), d = 0, at = -1; for (var z=0;z<3;z++) if (a[z] !== b[z]) { d++; at = z; }
+      if (d === 1 && !chain.seen[words[q].w] && (!first || at === 0)) out.push({ w:words[q].w, at:at }); } return out; }
+  cur = chain.cur; nb = cur ? nbrs(cur) : [];
+  for (i=0;i<40 && !nb.length;i++){ cur = words[Math.floor(r()*words.length)].w; if (!chain.seen[cur]) nb = nbrs(cur); }
+  if (!nb.length) { chain.seen = {}; for (i=0;i<200 && !nb.length;i++){ cur = words[Math.floor(r()*words.length)].w; nb = nbrs(cur); } }          /* a used-up chain starts over */
+  chain.seen[cur] = 1;
+  var vow = nb.filter(function(x){ return x.at === 1; }); to = nb[Math.floor(r()*nb.length)];
+  if (vow.length && !first && r() < 0.45) to = vow[Math.floor(r()*vow.length)];          /* vowel swaps come up often: they are the hard ones to hear */
+  ct = graphemes(cur, st); tt = graphemes(to.w, st); pos = to.at; chain.cur = to.w; chain.seen[to.w] = 1;
+  var ans = tt[pos], old = ct[pos], isV = 'aeiou'.indexOf(ans) >= 0, bd = !!bdOK && !!TWIN[ans], tiles = [ans], pool;
+  if (isV) pool = 'aioeu'.split('').filter(function(v){ return VSTEP[v] <= Math.max(st, 2); });
+  else { pool = 'mstnrglhfjwvz'.split(''); if (st >= 6) pool = pool.concat(['sh', 'ch', 'th']); if (bd) ['b', 'd', 'p'].forEach(function(c){ if (c !== ans && c !== old) tiles.push(c); }); }
+  pool = shuffle(pool.filter(function(c){ return c !== ans && c !== old && tiles.indexOf(c) < 0 && !(c === 'k' && ans === 'c'); }), r);
+  while (tiles.length < 4 && pool.length) tiles.push(pool.shift());
+  if (isV && tiles.length < 3) 'aioeu'.split('').forEach(function(v){ if (tiles.length < 3 && v !== old && tiles.indexOf(v) < 0) tiles.push(v); });          /* never fewer than three choices */
+  tiles = shuffle(tiles, r);
+  return { kind:'swap', skill:'swap', from:cur, to:to.w, i:pos, old:ct, toks:tt, ans:ans, tiles:shuffle(tiles, r), bd:bd };
+}
+/* Sentence Tower: read it, then pick the picture. Every wrong picture changes exactly one thing. */
+var SNOUN = { cat:1, rat:1, man:1, mat:1, van:1, pan:1, hat:1, cap:1, bag:1, pig:2, dog:3, box:3, log:3, pot:3, hen:4, bed:4, bug:5, tub:5, cup:5 }, SADJ = { big:2, red:4, wet:4 }, MOVERS = { cat:1, rat:1, dog:1, pig:1, hen:1, bug:1, man:1 };
+var NEAR = { cat:['rat', 'cap', 'hat'], rat:['cat', 'hat', 'mat'], dog:['log', 'pig', 'bug'], pig:['bug', 'pan', 'dog'], hen:['hat', 'man', 'bed'], bug:['bag', 'box', 'bed'], man:['mat', 'van', 'pan'], box:['bag', 'bed', 'bug'], bed:['bag', 'box', 'bug'],
+  log:['dog', 'bag', 'box'], mat:['man', 'hat', 'cat'], tub:['cup', 'bug', 'bag'], van:['pan', 'man', 'bag'], cup:['cap', 'pot', 'tub'], pot:['pan', 'cup', 'box'], pan:['pot', 'van', 'man'], hat:['cat', 'cap', 'mat'], cap:['cup', 'cat', 'hat'], bag:['bug', 'box', 'bed'] };
+function sentKey(q){ return [q.a, q.aa || '', q.p || '', q.b || '', q.ba || '', q.small ? 's' : ''].join('|'); }
+function genSent(who, lvl, og, r, used){
+  var st = clamp(og, 2, 6), nouns = [], adjs = [], k, tries, q, outs, keys, words, art, a, b, p, aa, ba, d, cand, text;
+  for (k in SNOUN) if (SNOUN[k] <= st) nouns.push(k); for (k in SADJ) if (SADJ[k] <= st) adjs.push(k);
+  var preps = st >= 3 ? ['in', 'on'] : ['in'];
+  function pick(l){ return l[Math.floor(r()*l.length)]; }
+  function near(n, ok){ var l = (NEAR[n] || []).filter(function(x){ return nouns.indexOf(x) >= 0 && ok(x); }); if (!l.length) l = nouns.filter(function(x){ return x !== n && ok(x); }); return pick(l); }
+  function fits(n, pp){ var m = picPrep(n); return m === 'both' || m === pp; }
+  lvl = clamp(lvl, 1, 5); if (lvl === 2 && !adjs.length) lvl = 1; if (lvl === 5 && adjs.length < 2) lvl = 4;
+  if (lvl >= 4 && (!adjs.length || (adjs.length === 1 && adjs[0] === 'big' && preps.indexOf('on') < 0))) lvl = 3;          /* "big" needs "on", which comes with short o */
+  for (tries=0;tries<40;tries++){
+    art = r() < 0.5 ? 'the' : 'a'; outs = []; aa = ''; ba = '';
+    if (lvl <= 2) {
+      a = pick(nouns); if (lvl === 2) aa = pick(adjs);
+      q = { a:a, aa:aa }; d = near(a, function(x){ return true; });
+      outs = [q, { a:d, aa:aa }, lvl === 2 ? (aa === 'big' ? { a:a, small:1 } : { a:a }) : { a:near(a, function(x){ return x !== d; }) }];
+      if (lvl === 2 && aa === 'big') outs[1] = { a:d, aa:'big' };
+      words = lvl === 2 ? [art, aa, a] : [art, a];
+    } else {
+      p = pick(preps); cand = nouns.filter(function(x){ return fits(x, p); }); if (!cand.length) continue; b = pick(cand);
+      var mv = nouns.filter(function(x){ return x !== b && (MOVERS[x] || r() < 0.3); }); if (!mv.length) continue; a = pick(mv);
+      if (lvl >= 4) { if (lvl === 5 && adjs.length >= 2) { var two = shuffle(adjs.slice(), r); aa = two[0]; ba = two[1]; } else if (r() < 0.5) aa = pick(adjs); else ba = pick(adjs);
+        if (aa === 'big' || ba === 'big') { if (preps.indexOf('on') < 0 || !fits(b, 'on')) continue; p = 'on'; } }
+      q = { a:a, aa:aa, p:p, b:b, ba:ba }; cand = [];
+      if (aa || ba) cand.push({ a:a, aa:ba, p:p, b:b, ba:aa, must:1 });                                              /* the describing word moves to the other thing */
+      if (picPrep(b) === 'both' && aa !== 'big' && ba !== 'big') cand.push({ a:a, aa:aa, p:p === 'in' ? 'on' : 'in', b:b, ba:ba, must:r() < 0.7 ? 1 : 0 });   /* in or on */
+      if (p === 'on') cand.push({ a:b, aa:ba, p:'on', b:a, ba:aa });                                                 /* who is on what */
+      d = near(a, function(x){ return x !== b; }); if (d) cand.push({ a:d, aa:aa, p:p, b:b, ba:ba });
+      d = near(b, function(x){ return x !== a && fits(x, p); }); if (d) cand.push({ a:a, aa:aa, p:p, b:d, ba:ba });
+      cand = shuffle(cand, r); cand.sort(function(x, y){ return (y.must || 0) - (x.must || 0); }); outs = [q, cand[0], cand[1]];
+      words = [art.charAt(0).toUpperCase() + art.slice(1)]; if (aa) words.push(aa); words.push(a, 'is', p, art); if (ba) words.push(ba); words.push(b + '.');
+    }
+    if (!outs[1] || !outs[2]) continue; keys = outs.map(sentKey); text = words.join(' ');
+    if (keys[0] === keys[1] || keys[0] === keys[2] || keys[1] === keys[2] || (used && used['s:' + text] && tries < 30)) continue;
+    return { kind:'sent', skill:'sent', lvl:lvl, words:words, text:text, ans:keys[0], scenes:shuffle(outs.map(function(o){ return { a:o.a, aa:o.aa || '', p:o.p || '', b:o.b || '', ba:o.ba || '', small:o.small || 0 }; }), r) };
+  }
+  return genSent(who, 1, og, r, null);
+}
+
+/* ============================================================
    SAVE: Claude database, then window.storage, then memory
    ============================================================ */
 function fresh(who){ return { og:who === 'noah' ? 2 : 6, math:1, kraken:who === 'noah' ? 'calm' : 'splashy', calm:false, short:who === 'noah', boat:who === 'noah' ? 2 : 0, rides:0, creatures:[], retry:[], skills:{}, words:{}, hist:[],
-  mode:'read', seg:who === 'noah' ? 1 : 2, spell:1, rh:{}, conf:{}, bd:true, bdn:0, bdm:0 }; }
+  mode:'read', seg:who === 'noah' ? 1 : 2, spell:1, blend:1, swap:1, sent:who === 'noah' ? 1 : 3, rh:{}, conf:{}, bd:true, bdn:0, bdm:0 }; }
 var SAVE = { v:1, voice:'buttery', sounds:true, music:true, profiles:{ noah:fresh('noah'), josiah:fresh('josiah') } };
 var store = { db:null, loaded:false, dirty:false, writing:false, pending:false, timer:null };
 function applySave(d){
@@ -658,7 +879,7 @@ function applySave(d){
     ['noah','josiah'].forEach(function(k){ var src = d.profiles[k], base = fresh(k), f; if (!src) return;
       for (f in base) if (src[f] !== undefined && src[f] !== null && typeof src[f] === typeof base[f] && Array.isArray(src[f]) === Array.isArray(base[f])) base[f] = src[f];
       base.og = clamp(base.og|0, 1, 12); base.math = clamp(base.math|0, 1, k === 'noah' ? 3 : 4); base.boat = clamp(base.boat|0, 0, BOATS.length - 1);
-      if (['read', 'math', 'mix'].indexOf(base.mode) < 0) base.mode = 'read'; base.seg = clamp(base.seg|0, 1, SEG_MAX[k]); base.spell = clamp(base.spell|0, 1, 3);
+      if (['read', 'math', 'mix'].indexOf(base.mode) < 0) base.mode = 'read'; base.seg = clamp(base.seg|0, 1, SEG_MAX[k]); base.spell = clamp(base.spell|0, 1, 3); base.blend = clamp(base.blend|0, 1, 3); base.swap = clamp(base.swap|0, 1, 2); base.sent = clamp(base.sent|0, 1, 5);
       SAVE.profiles[k] = base; });
   } catch (e) {}
 }
@@ -1334,12 +1555,12 @@ function drawTowerMarks(g){
   }
   var N = T.N, fh = fhOf(N), carF = clamp(Math.round((WL - cy)/fh) + 1, 1, N), inTower = S.scene === 'tower';
   for (f=1;f<=N;f++){ var cht = f === N ? Math.min(fh, 170) : fh; y = floorBottom(f, N) - cht; if (y > VIEW.y1 + 20 || y + cht < VIEW.y0 - 20) continue;
-    var lit = f > T.s && f <= T.s + T.added, here = inTower && f === carF && !B.tw, under = f < carF, five = f % 5 === 0;
+    var lit = f > T.s && f <= T.s + T.added, here = inTower && f === carF && !B.tw, under = f < carF, five = f % 5 === 0 && T.type !== 'read';
     g.fillStyle = lit ? '#63dfa0' : (five ? PAL.gold : (here ? 'rgba(255,255,255,.22)' : (under ? 'rgba(95,211,232,.4)' : 'rgba(10,42,82,.78)'))); rr(g, LAD_X + 8, y + 4, LAD_W - 16, cht - 8, 10); g.fill();
     g.strokeStyle = here ? boatCol() : (five ? PAL.goldDk : (lit ? '#1c7a5c' : 'rgba(253,246,230,.5)')); g.lineWidth = here ? 6 : (five ? 5 : 3); g.stroke();
     if (lit || five) { g.fillStyle = 'rgba(255,255,255,.45)'; rr(g, LAD_X + 20, y + 10, LAD_W*0.3, Math.min(8, cht*0.15), 4); g.fill(); }
     if (T.pulse === f) { g.strokeStyle = '#fff'; g.lineWidth = 7; rr(g, LAD_X + 3, y, LAD_W - 6, cht, 12); g.stroke(); }
-    var known = !!SC.tw && T.s > 0 && f <= (T.startF || T.s);                                     /* floors he has passed show their numbers; floors above stay his to work out */
+    var known = !!SC.tw && T.type !== 'read' && T.s > 0 && f <= (T.startF || T.s);                                     /* floors he has passed show their numbers; floors above stay his to work out */
     if (known || (five && N === 20 && f < N && f !== T.hide)) label(g, String(f), LAD_X - 34, y + cht/2 + 2, Math.min(26, cht*0.42), five ? PAL.gold : 'rgba(253,246,230,.9)');          /* every fifth floor is a whole gold floor */
     if (T.top === f) { g.strokeStyle = PAL.gold; g.lineWidth = 6; g.setLineDash([9, 7]); rr(g, LAD_X + 3, y, LAD_W - 6, cht, 12); g.stroke(); g.setLineDash([]); plate(g, px, y + cht/2, String(f), PAL.gold, PAL.goldDk); star(g, px + 62, y + cht/2, 16); } }
   if (T.startF) plate(g, px, floorBottom(T.startF, N) - fh/2, String(T.startF), PAL.stone, PAL.ink);
@@ -1493,6 +1714,16 @@ function drawDropMarks(g){
     g.fillStyle = '#1f9d6b'; circ(g, mx, my, 15); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); if (!D.far) label(g, String(i + 1), mx, my + 1, 18, '#fff'); }
 }
 
+/* Reading ramps: the word rides above the boat as cogs. They light as he taps, lock together when blended, and one flips on a swap. */
+function drawWordCogs(g){
+  var R = SC.rl; if (!R || S.scene !== 'lift' && S.scene !== 'lift2') return; var n = R.toks.length, t = S.time, jk = R.join ? clamp((t - R.join)/0.35, 0, 1) : 0, gap = 92 - 18*jk, i, x, y, on;
+  for (i=0;i<n;i++){ x = R.x + 250 + (i - (n - 1)/2)*gap; y = R.y - 250 - (i - (n - 1)/2)*gap*0.36*(1 - jk); on = i < R.lit;
+    var pop = R.swap === i ? 1 + 0.25*Math.max(0, 1 - (t - R.swapT)/0.4) : 1; g.save(); g.translate(x, y); g.scale(pop, pop);
+    g.fillStyle = on ? (R.swap === i ? PAL.gold : '#37b38a') : 'rgba(255,255,255,.8)'; rr(g, -38, -34, 76, 68, 16); g.fill(); g.strokeStyle = on ? (R.swap === i ? PAL.goldDk : '#1c7a5c') : PAL.ink; g.lineWidth = 4; if (!on) g.setLineDash([8, 8]); g.stroke(); g.setLineDash([]);
+    if (on) label(g, R.toks[i], 0, -3, R.toks[i].length > 1 ? 36 : 44, R.swap === i ? PAL.ink : '#fff', READ); g.restore(); }
+  if (jk >= 1) { x = R.x + 250; y = R.y - 250; g.strokeStyle = PAL.gold; g.lineWidth = 6; rr(g, x - n*37 - 8, y - 42, n*74 + 16, 84, 20); g.stroke(); }
+}
+
 /* Reading drops: six blank landings, a green arc for each hop, and letters that land as the word is spelled. */
 function drawHopMarks(g){
   var Hh = SC.hops; if (!Hh || !Hh.slots || (S.scene !== 'drop' && S.scene !== 'dip')) return; var i, q, nx = UY, ny = -UX, t = S.time;
@@ -1518,7 +1749,7 @@ function frame(ts){
     updateBoat(dt); updatePip(dt); stepFx(dt); updateCam(dt); S.focus = (S.focus || 0) + (((ST && ST.cur) ? 1 : 0) - (S.focus || 0))*Math.min(1, dt*3);
     var g = ctx; drawSky(g); worldT(g);
     drawSkylines(g); drawRuins(g); drawCaveBack(g); drawMountain(g); drawHarbor(g);
-    drawWaterBack(g); drawRings(g); drawTowerBack(g); drawRails(g); drawTowerMarks(g); drawDropMarks(g); drawHopMarks(g); drawLever(g); drawLagoon(g);
+    drawWaterBack(g); drawRings(g); drawTowerBack(g); drawRails(g); drawTowerMarks(g); drawDropMarks(g); drawHopMarks(g); drawWordCogs(g); drawLever(g); drawLagoon(g);
     drawPipNow(g); drawBoatNow(g); drawWaterFront(g); drawTowerFront(g); drawCaveFront(g); drawLiftCogs(g); drawFx(g);
     g.setTransform(DPR, 0, 0, DPR, 0, 0); g.drawImage(SPR.vig, 0, 0, W, H);          /* soft dark corners pull the eye to the middle */
     if (S.scene === 'title') { var ls = Math.min(1, W/1000); g.drawImage(SPR.logo, W/2 - 450*ls, 10, 900*ls, 330*ls); }
@@ -1536,7 +1767,7 @@ function setEq(t){ var e = $('eq'); clearTimeout(flashTimer); e.className = '';
   e.innerHTML = m[1] + ' <span class="ch">' + m[2] + ' ' + q(m[3]) + '</span> = ' + q(m[4]);          /* the part that changes is green, like the green hops and green floors; the unknown sits in a dashed box */
 }
 function clearBody(){ elBody.innerHTML = ''; elBody.className = ''; }
-function clearTab(){ clearBody(); setEq(''); $('pic').textContent = ''; hideCue(); }
+function clearTab(){ clearBody(); setEq(''); $('pic').textContent = ''; hideCue(); $('tab').classList.remove('wide'); }
 function mkBtn(cls, html, fn){ var b = el('button', cls, html); b.addEventListener('click', function(){ try { audioInit(); fn(b); } catch (e) { report(e); } }); return b; }
 function wobble(b){ b.classList.remove('nope'); void b.offsetWidth; b.classList.add('nope'); }
 function lockBody(){ elBody.classList.add('locked'); if (ST && ST.cur) ST.cur.unlocked = false; }
@@ -1567,9 +1798,9 @@ function pickChoice(cur, v, b){
 }
 function record(cur){
   var it = cur.item, s = P.skills[it.skill] || (P.skills[it.skill] = { n:0, f:0 }); s.n++; if (cur.first) s.f++;
-  if (it.skill === 'seg' || it.skill === 'spell') { var key = it.skill, h = P.rh[key] || (P.rh[key] = []), top = key === 'seg' ? SEG_MAX[S.who] : 3, n2, sm = 0, j;
+  if (RL[it.skill]) { var key = it.skill, h = P.rh[key] || (P.rh[key] = []), top = RL[key][S.who][1], low = RL[key][S.who][0], n2, sm = 0, j;
     /* each reading skill finds its own level: up after two first tries in a row while it is new (then 4 of the last 5), down after an item the game had to show */
-    if (cur.modeled) { if (P[key] > 1) P[key]--; P.rh[key] = []; }
+    if (cur.modeled) { if (P[key] > low) P[key]--; P.rh[key] = []; }
     else { h.push(cur.first ? 1 : 0); if (h.length > 5) h.shift(); n2 = h.length; for (j=0;j<n2;j++) sm += h[j];
       if ((s.n <= 8 ? (n2 >= 2 && h[n2 - 1] && h[n2 - 2]) : (n2 >= 5 && sm >= 4)) && P[key] < top) { P[key]++; P.rh[key] = []; } }
     if (it.bd) { P.bdn++; if (cur.bdMiss) P.bdm++; }
@@ -1593,7 +1824,7 @@ function runItem(){
   elBody.style.opacity = '0'; setTimeout(function(){ elBody.style.opacity = ''; }, 40); PRESENT[item.kind](cur, item);
 }
 function rideMode(){ var m = P && P.mode; return m === 'math' ? 'math' : (m === 'mix' ? (P.rides % 2 ? 'math' : 'read') : 'read'); }     /* Mix takes turns by whole rides */
-function rlvl(k){ return clamp(P[k]|0, 1, k === 'seg' ? SEG_MAX[S.who] : 3); }
+function rlvl(k){ return clamp(P[k]|0, 1, k === 'sent' ? 5 : RL[k][S.who][1]); }
 function noteMix(cur, want, got){ var k = want + '>' + got; P.conf[k] = (P.conf[k] || 0) + 1; if (TWIN[want] && TWIN[got]) cur.bdMiss = true; }
 /* one sound at a time: the Claude voice says it when it can, a soft tap marks it when it cannot */
 function soundThen(g, cb){ var V = hallVoice(), f = V && SAVE.sounds !== false && !muted ? V.sound(g) : null;
@@ -1670,6 +1901,59 @@ var PRESENT = {
       sayThen("We're up at " + it.a + '. ' + q, function(){ later(function(){ unlockBody(cur); }, 600); }, null, 12000);
     }
     if (Math.abs(B.d - base) > 2) { say('Back up to the top!', null, { quiet:true }); boatTo(base, 1.8, begin, 'chain'); } else begin();
+  },
+  /* Blend Lift: each sound is a cog. Tap them in order, the boat clicks up, the cogs lock into the word, then he picks its picture. */
+  blend: function(cur, it){
+    var j = ST.n - 1, seg = SEGS[ST.seg || 1], fr = ST.fr || [0.15, 0.45], td = seg.d0 + seg.L*Math.min(0.72, fr[Math.min(j, fr.length - 1)] + Math.max(0, j - fr.length + 1)*0.12), tp = posAt(td), toks = it.toks, tl = [];
+    var R = SC.rl = { x:tp.x, y:tp.y, toks:toks, lit:0, join:0, swap:-1, swapT:0 }; SC.lift = null; ST.used[it.w] = 1;
+    setFR({ cx:tp.x + 400, cy:tp.y - 180, w:1020, h:620 }); setEq(''); $('pic').textContent = ''; lockBody(); showTab(); cur.stage = 'tap';
+    var ask = 'What word is it?'; cur.prompt = function(cb){ sayThen(cur.stage === 'tap' ? 'Tap each sound.' : ask, cb || nop, null, 6000); };
+    var row = el('div', 'tray row');
+    function answer(){ row.classList.add('join'); R.join = S.time; sfx.clack();
+      showChoices(cur, it.choices.map(function(c){ return c.w; }), it.ans, { cls:'emo', fmt:function(w){ for (var q=0;q<it.choices.length;q++) if (it.choices[q].w === w) return it.choices[q].e; return w; },
+        model:function(cb){ soundChain(toks, function(g, i){ for (var q=0;q<tl.length;q++) tl[q].style.outline = q === i ? '5px solid #ffc233' : ''; }, function(){ for (var q=0;q<tl.length;q++) tl[q].style.outline = ''; sayThen(it.w + '.', cb, { rate:0.85 }, 4000); }); }, modelLine:"Let's blend it.",
+        onRight:function(){ boatTo(td + 150, 0.5, null, 'chain'); burst(R.x + 240, R.y - 250, PAL.gold, 12); finishItem(cur, 'Yes! ' + it.w + '.', 800); } });
+      sayThen(ask, function(){ later(function(){ unlockBody(cur); }, 500); }, null, 6000); }
+    toks.forEach(function(tk, i){ var b = mkBtn('tile2 snd', tk, function(){ if (!cur.unlocked || cur.stage !== 'tap') return; if (i !== R.lit) { wobble(b); return; }
+        b.classList.add('lit'); R.lit++; lockBody(); boatTo(td + R.lit*30, 0.25, null, 'chain'); sfx.set(i);
+        soundThen(tk, function(){ if (R.lit >= toks.length) later(answer, 350); else unlockBody(cur); }); });
+      b.setAttribute('data-g', tk); tl.push(b); row.appendChild(b); });
+    elBody.appendChild(row);
+    boatTo(td, Math.abs(td - B.d) > 5 ? clamp(Math.abs(td - B.d)/420, 0.9, 2.4) : 0, function(){ sayThen('Tap each sound. ' + ask, function(){ later(function(){ unlockBody(cur); }, 400); }, null, 9000); }, 'chain');
+  },
+  /* Sound Swap: the word on the chain changes by one sound. He picks the letter that makes the new word. */
+  swap: function(cur, it){
+    var j = ST.n - 1, seg = SEGS[ST.seg || 4], fr = ST.fr || [0.4], td = seg.d0 + seg.L*Math.min(0.72, fr[Math.min(j, fr.length - 1)] + Math.max(0, j - fr.length + 1)*0.12), tp = posAt(td), sl = [], tl = [], miss = 0;
+    var R = SC.rl = { x:tp.x, y:tp.y, toks:it.old.slice(), lit:3, join:1, swap:-1, swapT:0 }; SC.lift = null;
+    setFR({ cx:tp.x + 400, cy:tp.y - 180, w:1020, h:620 }); setEq(''); $('pic').textContent = ''; lockBody(); showTab(); cur.stage = 'rep'; cur.tokens = [it.ans]; cur.fill = 0;
+    var line = 'Change ' + it.from + ' to ' + it.to + '.'; cur.prompt = function(cb){ sayThen(line, cb || nop, { rate:0.9 }, 7000); };
+    var slots = el('div', 'slots'), tray = el('div', 'tray');
+    it.old.forEach(function(tk){ var s = el('div', 'slot full'); s.textContent = tk; slots.appendChild(s); sl.push(s); });
+    it.tiles.forEach(function(tk){ var b = mkBtn('tile2', tk, function(){ if (!cur.unlocked || cur.stage !== 'rep' || cur.fill) return; var k;
+        if (tk === it.ans) { cur.fill = 1; lockBody(); hideCue(); for (k=0;k<tl.length;k++) tl[k].classList.remove('glow'); sl[it.i].textContent = tk; sl[it.i].className = 'slot full swap'; R.toks[it.i] = tk; R.swap = it.i; R.swapT = S.time;
+          sfx.clack(); boatTo(td + 120, 0.45, null, 'chain'); finishItem(cur, 'Yes! ' + it.to + '.', 800); return; }
+        miss++; cur.miss++; cur.first = false; sfx.hop(); wobble(b); lockBody(); noteMix(cur, it.ans, tk);
+        if (miss >= 2) { cur.modeled = true; sl[it.i].classList.add('aim'); for (k=0;k<tl.length;k++) if (tl[k].getAttribute('data-g') === it.ans) tl[k].classList.add('glow');
+          var c = showCue(it.ans); sayThen(it.from + '. ' + it.to + '. ' + (c ? cueLine(it.ans) + ' ' : '') + 'Tap the glowing one.', function(){ unlockBody(cur); }, { rate:0.85 }, 9000); }
+        else sayThen('Try again. ' + line, function(){ later(function(){ unlockBody(cur); }, 300); }, { rate:0.9 }, 8000); });
+      b.setAttribute('data-g', tk); tl.push(b); tray.appendChild(b); });
+    elBody.appendChild(slots); elBody.appendChild(tray);
+    boatTo(td, Math.abs(td - B.d) > 5 ? clamp(Math.abs(td - B.d)/420, 0.9, 2.4) : 0, function(){ sayThen(line, function(){ later(function(){ unlockBody(cur); }, 400); }, { rate:0.9 }, 9000); }, 'chain');
+  },
+  /* Sentence Tower: he reads the sentence himself, then picks the picture that matches. Each right answer fires the thrusters. */
+  sent: function(cur, it){
+    var T = SC.tw, N = T.N, spans = [], box = el('div', 'sent'), ask = 'Read it. Then find the picture.';
+    setFR(towerFrame(T.cur, 2, N)); setEq(''); $('pic').textContent = ''; lockBody(); showTab(); $('tab').classList.add('wide'); ST.used['s:' + it.text] = 1;
+    it.words.forEach(function(w){ var sp = el('span'); sp.textContent = w; box.appendChild(sp); box.appendChild(document.createTextNode(' ')); spans.push(sp); }); elBody.appendChild(box);
+    cur.prompt = function(cb){ sayThen(ask, cb || nop, null, 6000); };
+    showChoices(cur, it.scenes.map(sentKey), it.ans, { cls:'pics', fmt:function(){ return ''; },
+      model:function(cb){ var tok = ++chainTok, i = 0; (function step(){ if (tok !== chainTok) return; if (i) spans[i - 1].className = ''; if (i >= spans.length) { cb(); return; }
+          spans[i].className = 'on'; sayThen(it.words[i].replace('.', ''), function(){ i++; step(); }, { quiet:true, rate:0.9, gap:120 }, 3000); })(); }, modelLine:"Let's read it together.",
+      onRight:function(){ var rem = ST.queue.length + 1 + (cur.modeled && !cur.it.ret ? 1 : 0), to = Math.min(N, T.cur + Math.max(1, Math.round((N - T.cur)/rem)));
+        T.s = T.cur; T.added = to - T.cur; T.cur = to; sfx.thrust(); boatTo(floorD(to, N), 0.9*calmMul(), function(){ T.added = 0; T.s = to; bubbles(SHAFT_X, carY() + 30, 6, 160); }, 'thrust');          /* the floor is his at once, so a quick next sentence can never send the boat back down */
+        finishItem(cur, 'Emergency thrusters! ' + it.text, 1500); } });
+    var bs = cur.grid.querySelectorAll('.choice'); for (var q=0;q<bs.length;q++){ try { var c = mk(320, 240), g = c.getContext('2d'); drawScene(g, 320, 240, it.scenes[q]); bs[q].appendChild(c); } catch (e) {} }
+    var td = floorD(T.cur, N); boatTo(td, Math.min(1.6, 0.4 + Math.abs(td - B.d)/500), function(){ sayThen(ask, function(){ later(function(){ unlockBody(cur); }, 600); }, null, 8000); }, 'elev');
   },
   /* Sound Hops: hear a word, hop once for each sound. The slope shows the same six landings every time, so the track never gives the count away. */
   hops: function(cur, it){
@@ -1839,13 +2123,18 @@ var STOP = {
     elBody.appendChild(row); var go = mkBtn('act go', 'Go!', function(){ if (go._used) return; go._used = true; sfx.right(); sayThen('All aboard!', nextStep, null, 4000); }); go.id = 'go'; elBody.appendChild(go);
     showTab(); say('Pick your boat. Then tap go!');
   },
-  lift: function(sg){ station(sg, function(i){ return function(){ return genLift(S.who, P.math, i, rng); }; }, 'Click, click, click. Up we go!', nextStep, { seg:1, fr:[0.15, 0.45] }); },
+  lift: function(sg){ SC.rl = null;
+    if (S.read) { station(sg, function(){ return function(){ return genBlend(S.who, rlvl('blend'), P.og, rng, ST && ST.used); }; }, 'Click, click, click. Up we go!', nextStep, { seg:1, fr:[0.15, 0.45] }); return; }
+    station(sg, function(i){ return function(){ return genLift(S.who, P.math, i, rng); }; }, 'Click, click, click. Up we go!', nextStep, { seg:1, fr:[0.15, 0.45] }); },
   /* the little drop: one take-away problem on a short slope that stops above the water */
   dip: function(sg){ SC.drop = null; SC.hops = null; SC.lift = null; var p = posAt(M.dipTop); setFR({ cx:p.x + 230, cy:p.y + 300, w:1000, h:920, side:true });
-    if (S.read) { station({ items:2 }, function(){ return function(){ return genSeg(S.who, rlvl('seg'), rng, ST && ST.used); }; }, 'A little drop first!', nextStep, { top:M.dipTop, end:M.dip }); return; }
+    SC.rl = null;
+    if (S.read) { station(sg, function(){ return function(){ return genSeg(S.who, rlvl('seg'), rng, ST && ST.used); }; }, 'A little drop first!', nextStep, { top:M.dipTop, end:M.dip }); return; }
     station(sg, function(){ return function(){ return genDrop(S.who, P.math, false, rng); }; }, 'A little drop first!', nextStep, { top:M.dipTop, end:M.dip }); },
-  lift2: function(sg){ SC.drop = null; SC.hops = null; station(sg, function(i){ return function(){ return genLift(S.who, P.math, i + 2, rng); }; }, 'Click, click, click. Even higher!', nextStep, { seg:4, fr:[0.4] }); },
-  drop: function(sg){ SC.drop = null; SC.hops = null; SC.lift = null; var p = posAt(M.drop); setFR({ cx:p.x + 230, cy:p.y + 300, w:1000, h:920, side:true });
+  lift2: function(sg){ SC.drop = null; SC.hops = null; SC.rl = null;
+    if (S.read) { var chain = { cur:null, seen:{} }; station({ items:2 }, function(){ return function(){ return genSwap(S.who, rlvl('swap'), P.og, rng, chain, P.bd !== false); }; }, 'Click, click, click. Even higher!', nextStep, { seg:4, fr:[0.3, 0.5] }); return; }
+    station(sg, function(i){ return function(){ return genLift(S.who, P.math, i + 2, rng); }; }, 'Click, click, click. Even higher!', nextStep, { seg:4, fr:[0.4] }); },
+  drop: function(sg){ SC.drop = null; SC.hops = null; SC.lift = null; SC.rl = null; var p = posAt(M.drop); setFR({ cx:p.x + 230, cy:p.y + 300, w:1000, h:920, side:true });
     if (S.read) { station(sg, function(){ return function(){ return genSpell(S.who, rlvl('spell'), P.og, rng, ST && ST.used, P.bd !== false); }; }, 'Here comes the big drop!', nextStep, { top:M.drop, end:M.dropEnd }); return; }
     station(sg, function(){ return function(){ return genDrop(S.who, P.math, true, rng); }; }, 'Here comes the big drop!', nextStep, { top:M.drop, end:M.dropEnd }); },
   fork: function(){
@@ -1858,6 +2147,8 @@ var STOP = {
     hideTab(); station(sg, function(){ return function(){ return genWord(P.og, rng, ST && ST.used); }; }, 'Into the cave! The Kraken has our treasure. Find the words to get it back.',
       function(){ SC.kr.done = true; sfx.bloop(); bubbles(SPOTX[Math.max(SC.kr.spot, 0)] + KOFF, KY - 60, 8, 80); sayThen('Thank you, Kraken! The Kraken is happy!', nextStep, null, 7000); }); },
   tower: function(sg){ var types = towerTypes(P.math), type = types[P.rides % types.length], N = towerN(S.who, P.math);
+    if (S.read) { SC.tw = { type:'read', N:7, cur:1, s:1, k:0, added:0, top:0, pulse:-1, hide:0, startF:0, revF:0, thr:0, r0:0, n:11, hint:false }; SC.kr = null; setFR(towerFrame(1, 2, 7));
+      station(sg, function(){ return function(){ return genSent(S.who, rlvl('sent'), P.og, rng, ST && ST.used); }; }, 'Time to go! Fire the emergency thrusters!', function(){ boatTo(M.towerTop, Math.abs(M.towerTop - B.d) > 2 ? 0.8 : 0, function(){ SC.tw.added = 0; SC.tw.s = SC.tw.N; sayThen('We made it to the top!', nextStep, null, 5000); }, 'thrust'); }); return; }
     SC.tw = { type:type, N:N, cur:0, s:0, k:0, added:0, top:0, pulse:-1, hide:0, startF:0, revF:0, thr:0, r0:0, n:11, hint:false }; SC.kr = null;
     setFR(type === 'express' ? { cx:SHAFT_X + 330, cy:300, w:1100, h:780 } : towerFrame(1, 2, N));
     station(sg, function(){ return function(){ var T = SC.tw, m = ST.queue.length + 1; return type === 'express' ? genExpress(T.cur, m, rng) : genClimb(S.who, P.math, type, T.cur, N, m, rng); }; },
@@ -1909,7 +2200,7 @@ function enter(who){
   S.epoch++; S.who = who; P = SAVE.profiles[who]; S.errs = 0; S.fork = 0; S.forkSet = false; $('home').hidden = false; startTune(); STEP = -1; nextStep();
 }
 function openParent(){
-  var sh = $('sheet'), html = '<h2>Grown-ups corner</h2><div class="muted">Each boy has his own settings and progress. First try means no wrong tap on that item. A Reading ride has Sound Hops on the little drop, Spell Drop on the big drop and words in the cave. The ramps and the tower are still math until their reading stations are built. Sound Hops and Spell Drop move up and down by themselves; the menus show where each has settled.</div>';
+  var sh = $('sheet'), html = '<h2>Grown-ups corner</h2><div class="muted">Each boy has his own settings and progress. First try means no wrong tap on that item. A Reading ride is reading at every stop: Blend Lift, Sound Hops, Sound Swap, Spell Drop, the Kraken cave and Sentence Tower. Each one moves up and down by itself, and the menus show where it has settled. Every word stays inside his OG step.</div>';
   function sel(who, key, opts){ var s = '<select data-who="' + who + '" data-key="' + key + '">'; opts.forEach(function(o){ s += '<option value="' + o[0] + '"' + (String(SAVE.profiles[who][key]) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>'; }); return s + '</select>'; }
   ['noah', 'josiah'].forEach(function(who){ var p = SAVE.profiles[who], k, rows = '';
     var og = []; for (k=1;k<OG_STEPS.length;k++) og.push([k, 'Step ' + k + ': ' + OG_STEPS[k].name]);
@@ -1920,7 +2211,9 @@ function openParent(){
     var mix = [], ck; for (ck in p.conf) mix.push([ck, p.conf[ck]]); mix.sort(function(x, y){ return y[1] - x[1]; });
     var mixTxt = mix.slice(0, 5).map(function(m){ var q = m[0].split('>'); return 'picked ' + q[1] + ' for ' + q[0] + ' (' + m[1] + ')'; }).join(', ');
     html += '<h3>' + RID[who].name + ' (' + p.rides + ' rides)</h3><label>Ride' + sel(who, 'mode', [['read', 'Reading'], ['math', 'Math'], ['mix', 'Mix: takes turns each ride']]) + '</label>' +
-      '<label>OG step' + sel(who, 'og', og) + '</label><label>Sound Hops' + sel(who, 'seg', seg) + '</label><label>Spell Drop' + sel(who, 'spell', spl) + '</label>' +
+      '<label>OG step' + sel(who, 'og', og) + '</label><label>Blend Lift' + sel(who, 'blend', who === 'noah' ? [[1, 'Short a and i'], [2, 'Adds short o'], [3, 'All short vowels']] : [[1, 'All short vowels'], [2, 'Adds sh, ch, th'], [3, 'Adds blends']]) + '</label>' +
+      '<label>Sound Hops' + sel(who, 'seg', seg) + '</label><label>Sound Swap' + sel(who, 'swap', who === 'noah' ? [[1, 'First sound only'], [2, 'Any sound']] : [[1, 'All short vowels'], [2, 'Adds sh, ch, th']]) + '</label><label>Spell Drop' + sel(who, 'spell', spl) + '</label>' +
+      '<label>Sentence Tower' + sel(who, 'sent', [[1, 'One word: a cat'], [2, 'Two words: a big cat'], [3, 'Sentence: The cat is on the bed.'], [4, 'Sentence with one describing word'], [5, 'Sentence with two describing words']]) + '</label>' +
       '<label>b, d and p side by side' + sel(who, 'bd', [['true', 'On'], ['false', 'Off']]) + '</label><label>Math step' + sel(who, 'math', math) + '</label>' +
       '<label>Kraken' + sel(who, 'kraken', [['calm', 'Calm'], ['splashy', 'Splashy']]) + '</label><label>Calm ride (slower drops)' + sel(who, 'calm', [['false', 'Off'], ['true', 'On']]) + '</label>' +
       '<label>Short ride (1 item per stop)' + sel(who, 'short', [['false', 'Off'], ['true', 'On']]) + '</label>' + (rows ? '<table>' + rows + '</table>' : '<div class="muted">No rides yet.</div>') +
@@ -1932,7 +2225,7 @@ function openParent(){
   html += '<button class="btn" id="pclose">Close</button>'; sh.innerHTML = html;
   var ss = sh.querySelectorAll('select[data-who]'), i;
   for (i=0;i<ss.length;i++) ss[i].addEventListener('change', function(ev){ var s = ev.target, p = SAVE.profiles[s.getAttribute('data-who')], key = s.getAttribute('data-key'), v = s.value;
-    p[key] = (key === 'og' || key === 'math' || key === 'seg' || key === 'spell') ? +v : (v === 'true' ? true : (v === 'false' ? false : v)); if (key === 'math') p.hist = []; if (key === 'seg' || key === 'spell') p.rh[key] = []; save(); });
+    p[key] = (key === 'og' || key === 'math' || RL[key]) ? +v : (v === 'true' ? true : (v === 'false' ? false : v)); if (key === 'math') p.hist = []; if (RL[key]) p.rh[key] = []; save(); });
   var rs = sh.querySelectorAll('[data-reset]'); for (i=0;i<rs.length;i++) rs[i].addEventListener('click', function(ev){ var who = ev.target.getAttribute('data-reset'); SAVE.profiles[who] = fresh(who); save(); openParent(); });
   if ($('pvoice')) $('pvoice').addEventListener('change', function(ev){ SAVE.voice = ev.target.value; save(); audioInit(); say('Emergency thrusters!', null, { quiet:true }); });
   if ($('psnd')) $('psnd').addEventListener('change', function(ev){ SAVE.sounds = ev.target.value === 'true'; save(); });
@@ -1958,7 +2251,7 @@ function bindUI(){
 layout(); buildCaches(); bindUI(); loadSave(); clipBoot(); toTitle();
 if (!TEST.manualFrames) requestAnimationFrame(frame);
 window.__splash = { buildPhoto:buildPhoto, SPR:SPR, splashLoad:splashLoad, splashBuf:function(){ return SPLASH_BUF; }, sfx:sfx, MUS:MUS, TRACKS:TRACKS, musicWant:musicWant, musicMode:musicMode, musicTheme:musicTheme, musicTick:musicTick, audioInit:audioInit, S:S, SAVE:SAVE, RIDE:RIDE, CLIPS:CLIPS, M:M, B:B, st:function(){ return ST; }, sc:function(){ return SC; }, P:function(){ return P; }, frame:frame, layout:layout, enter:enter, toTitle:toTitle, openParent:openParent, flushSave:flushSave,
-  genLift:genLift, genDrop:genDrop, genClimb:genClimb, genExpress:genExpress, towerN:towerN, SPOTX:SPOTX, krTypes:krTypes, genWord:genWord, numClips:numClips, genSeg:genSeg, genSpell:genSpell, segPool:segPool, soundsOf:soundsOf, rideMode:rideMode, letterCue:letterCue, towerTypes:towerTypes, mkSet:mkSet, ogLegal:ogLegal, graphemes:graphemes, clipKeys:clipKeys, say:say, store:store, fresh:fresh, applySave:applySave, posAt:posAt, cam:CAM,
+  genLift:genLift, genDrop:genDrop, genClimb:genClimb, genExpress:genExpress, towerN:towerN, SPOTX:SPOTX, krTypes:krTypes, genWord:genWord, numClips:numClips, genSeg:genSeg, genSpell:genSpell, genBlend:genBlend, genSwap:genSwap, genSent:genSent, sentKey:sentKey, PICS:PICS, drawScene:drawScene, picPrep:picPrep, RL:RL, segPool:segPool, soundsOf:soundsOf, rideMode:rideMode, letterCue:letterCue, towerTypes:towerTypes, mkSet:mkSet, ogLegal:ogLegal, graphemes:graphemes, clipKeys:clipKeys, say:say, store:store, fresh:fresh, applySave:applySave, posAt:posAt, cam:CAM,
   lastError:function(){ return lastErr; }, clearError:function(){ lastErr = null; } };
 })();
 </script>
