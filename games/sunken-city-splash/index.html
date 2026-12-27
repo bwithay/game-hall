@@ -71,6 +71,16 @@ button:focus-visible{outline:4px solid var(--gold);outline-offset:3px}
 .slot.ghost::after{content:attr(data-g);color:rgba(13,43,69,.22)}
 .tile2{min-width:66px;height:74px;border:0;border-radius:14px;background:#fff;font-size:44px;font-weight:700;line-height:1;padding:0 10px 6px;box-shadow:0 6px 0 #c5d3e0,0 0 0 3px #dde7f0 inset}
 .tile2.used{visibility:hidden}
+.tile2.glow{animation:glow .9s ease-in-out infinite;box-shadow:0 0 0 6px var(--gold),0 6px 0 #c5d3e0}
+#lcue{position:absolute;right:12px;top:76px;width:min(170px,32vh);background:rgba(255,253,245,.97);border:4px solid var(--ink);border-radius:22px;padding:8px 12px 2px;box-shadow:0 8px 0 rgba(6,30,60,.25);pointer-events:none}
+#lcue.side{right:calc(min(420px,40%) + 30px);top:50%;transform:translateY(-50%)}
+.lform{width:100%;margin:0 auto}.lform svg{display:block;width:100%}
+.lform line{stroke:#9db4c8;stroke-width:3;stroke-dasharray:6 8}.lform .base{stroke:#c98a00;stroke-dasharray:none}
+.lform path{fill:none;stroke:var(--ink);stroke-width:13;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:draw .9s ease-in-out .2s forwards}
+.lform .s2{stroke:#178a5c;animation-delay:1.3s}
+@keyframes draw{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.lform path{animation:none;stroke-dashoffset:0}}
+@media (max-height:520px){.slot{height:58px;min-width:54px;font-size:34px}.tile2{height:56px;min-width:52px;font-size:34px}}
 .pcard{border:0;border-radius:26px;background:var(--stone);padding:8px 22px 8px 8px;display:flex;align-items:center;gap:8px;box-shadow:0 7px 0 var(--stone-edge);font-family:var(--display) !important;font-weight:800;font-size:30px}
 .pcard canvas{width:84px;height:84px}
 .pcard.pick{outline:6px solid var(--gold);transform:translateY(-4px)}
@@ -512,7 +522,7 @@ var SOUND_DEFAULT = { a:'aa', e:'eh', i:'ih', o:'ah', u:'uh', b:'buh', c:'kuh', 
 var CREATURES = [['🐢','Sea turtle'],['🐙','Octopus'],['🦀','Crab'],['🐬','Dolphin'],['🐠','Clownfish'],['🐳','Whale'],['🐡','Pufferfish'],['🦈','Shark'],['🦦','Sea otter'],['🦞','Lobster'],['🦭','Sea lion'],['🦑','Squid']];
 var BOATS = ['#FF6B57', '#FFC233', '#37B38A', '#1596C7'];
 var RID = { noah:{ shirt:'#1fb5a8', hair:'#5a3418', name:'Noah' }, josiah:{ shirt:'#f2b632', hair:'#3a2412', name:'Josiah' } };
-var SKILLS = { count:'Counting on', tens:'Ten more', sub:'Subtracting', add:'Adding', missing:'Missing number', read:'Reading words' };
+var SKILLS = { count:'Counting on', tens:'Ten more', sub:'Subtracting', add:'Adding', missing:'Missing number', read:'Reading words', seg:'Hearing sounds (Sound Hops)', spell:'Spelling (Spell Drop)' };
 
 /* ============================================================
    MATH LAYER: pure generators, random source passed in
@@ -588,9 +598,55 @@ function nearPair(c, step){ var tg = graphemes(c.target.w, step); return c.optio
 function genWord(step, r, used){ var c, tries = 0; do { c = genHearFind(step, r); tries++; } while (((used && used[c.target.w]) || !nearPair(c, step)) && tries < 14); return { kind:'word', skill:'read', target:c.target, options:c.options }; }
 
 /* ============================================================
+   READING LAYER: Sound Hops and Spell Drop. Pure generators, random source passed in.
+   Going down takes words apart: first into sounds, then into letters.
+   ============================================================ */
+var HOPR = 90;                                   /* reading landings sit further apart than math hops, so letter plates never overlap */
+var SEG_MAX = { noah:2, josiah:3 }, SPELL_STEPS = { noah:[0, 1, 2], josiah:[2, 5, 6] }, TWIN = { b:1, d:1, p:1 }, SKIP = { gun:1 };
+function soundsOf(w){ return graphemes(w, 12); }          /* units of sound: sh, ck and ll each count once */
+/* words that are safe to count by ear: nothing with x or qu (two sounds in one letter) and nothing past step 9 */
+function segPool(lvl){ return BANK.filter(function(x){ if (x.s < 1 || x.s > 9 || SKIP[x.w] || /x|qu|ng|nk/.test(x.w)) return false; var n = soundsOf(x.w).length;
+  return lvl >= 3 ? n <= 5 : (lvl === 2 ? (x.s <= 6 || x.s === 9) && n <= 3 : x.s <= 5); }); }
+function genSeg(who, lvl, r, used){
+  var p = segPool(lvl), by = {}, u = r(), want, list, t, tries = 0;
+  p.forEach(function(x){ var n = soundsOf(x.w).length; (by[n] || (by[n] = [])).push(x); });
+  want = lvl >= 3 ? (u < 0.15 ? 2 : (u < 0.45 ? 3 : (u < 0.85 ? 4 : 5))) : (u < 0.36 ? 2 : 3);          /* the count is chosen first, so "three" is never a safe guess */
+  list = by[want] && by[want].length ? by[want] : p;
+  do { t = list[Math.floor(r()*list.length)]; tries++; } while (used && used[t.w] && tries < 12);
+  var toks = soundsOf(t.w); return { kind:'hops', skill:'seg', w:t.w, e:t.e || '', toks:toks, n:toks.length };
+}
+/* Spelling. A word with b or d always brings b, d and p to the tray, so a mix-up is a wrong tile.
+   bdOK false keeps those look-alikes apart instead. */
+function genSpell(who, lvl, og, r, used, bdOK){
+  var st = SPELL_STEPS[who][clamp(lvl, 1, 3) - 1], t, tries = 0, wantBD = bdOK && r() < 0.32, list, a, b;
+  function pick(){ do { t = list[Math.floor(r()*list.length)]; tries++; } while (used && used[t.w] && tries < 12); }
+  if (!st) {                                   /* first sound only: hear the word, find its first letter */
+    list = BANK.filter(function(x){ return x.e && x.s >= 1 && x.s <= clamp(og, 2, 5) && x.w.length === 3 && !/^[aeioux]/.test(x.w) && !SKIP[x.w]; });
+    a = list.filter(function(x){ return TWIN[x.w[0]]; }); b = list.filter(function(x){ return !TWIN[x.w[0]]; }); list = wantBD ? a : b; if (!list.length) list = a.concat(b);
+    pick(); var first = t.w[0], ch = [first], twin = !!TWIN[first] && bdOK;
+    if (twin) ['b', 'd', 'p'].forEach(function(c){ if (ch.indexOf(c) < 0) ch.push(c); });
+    var more = shuffle('mstnrghlfvwjzc'.split('').filter(function(c){ return c !== first && !(first === 'k' && c === 'c'); }), r);
+    while (ch.length < 4) ch.push(more.shift());
+    return { kind:'first', skill:'spell', w:t.w, e:t.e, ans:first, choices:shuffle(ch, r), bd:twin };
+  }
+  st = clamp(Math.min(st, og), 1, 6);
+  list = BANK.filter(function(x){ return x.s >= 1 && x.s <= st && graphemes(x.w, st).length === 3 && !/x/.test(x.w) && !SKIP[x.w]; });
+  if (bdOK) { a = list.filter(function(x){ return /[bd]/.test(x.w); }); b = list.filter(function(x){ return !/[bd]/.test(x.w); }); list = wantBD && a.length ? a : (b.length ? b : a); }
+  if (st === 6 && r() < 0.6) { var dg = list.filter(function(x){ return x.s === 6; }); if (dg.length) list = dg; }
+  pick();
+  var toks = graphemes(t.w, st), tiles = toks.slice(), bd = !!bdOK && /[bd]/.test(t.w), vs = 'aioeu'.split('').filter(function(v){ return VSTEP[v] <= Math.max(st, 2) && toks.indexOf(v) < 0; });
+  if (vs.length) tiles.push(vs[Math.floor(r()*vs.length)]);
+  if (bd) ['b', 'd', 'p'].forEach(function(c){ if (toks.indexOf(c) < 0) tiles.push(c); });
+  else tiles.push(shuffle('mstnrglhkfjwvz'.split(''), r).filter(function(c){ return toks.indexOf(c) < 0 && !(c === 'k' && toks.indexOf('c') >= 0); })[0]);
+  if (st >= 6) { var d2 = ['sh', 'ch', 'th'].filter(function(c){ return toks.indexOf(c) < 0; }); tiles.push(d2[Math.floor(r()*d2.length)]); }
+  return { kind:'spell', skill:'spell', w:t.w, e:t.e || '', toks:toks, tiles:shuffle(tiles, r), n:toks.length, bd:bd };
+}
+
+/* ============================================================
    SAVE: Claude database, then window.storage, then memory
    ============================================================ */
-function fresh(who){ return { og:who === 'noah' ? 2 : 6, math:1, kraken:who === 'noah' ? 'calm' : 'splashy', calm:false, short:who === 'noah', boat:who === 'noah' ? 2 : 0, rides:0, creatures:[], retry:[], skills:{}, words:{}, hist:[] }; }
+function fresh(who){ return { og:who === 'noah' ? 2 : 6, math:1, kraken:who === 'noah' ? 'calm' : 'splashy', calm:false, short:who === 'noah', boat:who === 'noah' ? 2 : 0, rides:0, creatures:[], retry:[], skills:{}, words:{}, hist:[],
+  mode:'read', seg:who === 'noah' ? 1 : 2, spell:1, rh:{}, conf:{}, bd:true, bdn:0, bdm:0 }; }
 var SAVE = { v:1, voice:'buttery', sounds:true, music:true, profiles:{ noah:fresh('noah'), josiah:fresh('josiah') } };
 var store = { db:null, loaded:false, dirty:false, writing:false, pending:false, timer:null };
 function applySave(d){
@@ -602,6 +658,7 @@ function applySave(d){
     ['noah','josiah'].forEach(function(k){ var src = d.profiles[k], base = fresh(k), f; if (!src) return;
       for (f in base) if (src[f] !== undefined && src[f] !== null && typeof src[f] === typeof base[f] && Array.isArray(src[f]) === Array.isArray(base[f])) base[f] = src[f];
       base.og = clamp(base.og|0, 1, 12); base.math = clamp(base.math|0, 1, k === 'noah' ? 3 : 4); base.boat = clamp(base.boat|0, 0, BOATS.length - 1);
+      if (['read', 'math', 'mix'].indexOf(base.mode) < 0) base.mode = 'read'; base.seg = clamp(base.seg|0, 1, SEG_MAX[k]); base.spell = clamp(base.spell|0, 1, 3);
       SAVE.profiles[k] = base; });
   } catch (e) {}
 }
@@ -826,7 +883,7 @@ function startTune(){ if (MUS.timer || TEST.noMusic) return; MUS.timer = setInte
    (shared/voice.js and the audio folder). CLIPS maps this game's own lines and sentence pieces (lower case, no
    punctuation) to their files. A key that starts with ^ is the take used at the start of a sentence. Numbers,
    words and letter sounds come from the shared set. A line plays from recordings only when every part has a clip. */
-var CLIPS = {"pick your boat then tap go":"splash/l1/01","all aboard":"splash/l1/02","click click click up we go":"splash/l1/03","up and over":"splash/l1/04","a little drop first":"splash/l1/05","click click click even higher":"splash/l1/06","here comes the big one":"splash/l1/07","here comes the big drop":"splash/l1/08","back up to the top":"splash/l1/09","hold on tight":"splash/l1/10","two caves coral cave or crystal cave":"splash/l1/11","into the cave the kraken has our treasure find the words to get it back":"splash/l1/12","peekaboo it is the kraken":"splash/l1/13","surprise the kraken again":"splash/l1/14","look the kraken is back":"splash/l1/15","thank you kraken the kraken is happy":"splash/l1/16","bye kraken":"splash/l1/17","time to go fire the emergency thrusters":"splash/l1/18","emergency thrusters":"splash/l1/19","all the way to the top":"splash/l1/20","we made it to the top":"splash/l1/21","pull the lever":"splash/l1/22","up goes the door":"splash/l1/29","look at your ride photo you found a new sea friend":"splash/l1/23","express ten more":"splash/l1/24","ten more is one floor up":"splash/l1/25","how many hops down to the gold bar at 10":"splash/l1/26","how far is the drop":"splash/l1/27","how many floors to go":"splash/l1/28","what number comes next":"splash/l2/01","what number is missing":"splash/l2/02","how many are left":"splash/l2/03","where did we land":"splash/l2/04","how many hops":"splash/l2/05","which floor":"splash/l2/06","how many floors":"splash/l2/07","try again":"splash/l2/08","lets look again":"splash/l2/09","lets look":"splash/l2/10","lets count together":"splash/l2/11","lets count the hops":"splash/l2/12","lets count back":"splash/l2/13","lets count the floors":"splash/l2/14","lets count on":"splash/l2/15","here it is":"splash/l2/16","tap the glowing one":"splash/l2/17","yes":"splash/l2/18","great counting":"splash/l2/19","find":"splash/l2/20","now":"splash/l2/21","build it":"splash/l2/22","you built it":"splash/l2/23","try saying the word again":"splash/l2/24","blank":"splash/p/01","ten more than":"splash/p/02","and ten more is":"splash/p/03","pearls":"splash/p/04","^take away":"splash/p/05","take away":"splash/p/06","is":"splash/p/07","were up at":"splash/p/08","the drop goes down":"splash/p/09","were at":"splash/p/10","we land on":"splash/p/11","hops to the gold bar":"splash/p/12","in all":"splash/p/13","we did":"splash/p/14","hop":"splash/p/15","more":"splash/p/16","were on floor":"splash/p/17","go up":"splash/p/18","and":"splash/p/19","more is":"splash/p/20","the top is floor":"splash/p/21","the star is on floor":"splash/p/22","window":"splash/p/23","that one says":"splash/p/24","we want":"splash/p/25","this word is":"splash/p/26","noah":"splash/f/01","josiah":"splash/f/02","sea turtle":"splash/f/03","octopus":"splash/f/04","crab":"splash/f/05","dolphin":"splash/f/06","clownfish":"splash/f/07","whale":"splash/f/08","pufferfish":"splash/f/09","shark":"splash/f/10","sea otter":"splash/f/11","lobster":"splash/f/12","sea lion":"splash/f/13","squid":"splash/f/14"};
+var CLIPS = {"up goes the door":"splash/l1/29","pick your boat then tap go":"splash/l1/01","all aboard":"splash/l1/02","click click click up we go":"splash/l1/03","up and over":"splash/l1/04","a little drop first":"splash/l1/05","click click click even higher":"splash/l1/06","here comes the big one":"splash/l1/07","here comes the big drop":"splash/l1/08","back up to the top":"splash/l1/09","hold on tight":"splash/l1/10","two caves coral cave or crystal cave":"splash/l1/11","into the cave the kraken has our treasure find the words to get it back":"splash/l1/12","peekaboo it is the kraken":"splash/l1/13","surprise the kraken again":"splash/l1/14","look the kraken is back":"splash/l1/15","thank you kraken the kraken is happy":"splash/l1/16","bye kraken":"splash/l1/17","time to go fire the emergency thrusters":"splash/l1/18","emergency thrusters":"splash/l1/19","all the way to the top":"splash/l1/20","we made it to the top":"splash/l1/21","pull the lever":"splash/l1/22","look at your ride photo you found a new sea friend":"splash/l1/23","express ten more":"splash/l1/24","ten more is one floor up":"splash/l1/25","how many hops down to the gold bar at 10":"splash/l1/26","how far is the drop":"splash/l1/27","how many floors to go":"splash/l1/28","what number comes next":"splash/l2/01","what number is missing":"splash/l2/02","how many are left":"splash/l2/03","where did we land":"splash/l2/04","how many hops":"splash/l2/05","which floor":"splash/l2/06","how many floors":"splash/l2/07","try again":"splash/l2/08","lets look again":"splash/l2/09","lets look":"splash/l2/10","lets count together":"splash/l2/11","lets count the hops":"splash/l2/12","lets count back":"splash/l2/13","lets count the floors":"splash/l2/14","lets count on":"splash/l2/15","here it is":"splash/l2/16","tap the glowing one":"splash/l2/17","yes":"splash/l2/18","great counting":"splash/l2/19","find":"splash/l2/20","now":"splash/l2/21","build it":"splash/l2/22","you built it":"splash/l2/23","try saying the word again":"splash/l2/24","blank":"splash/p/01","ten more than":"splash/p/02","and ten more is":"splash/p/03","pearls":"splash/p/04","^take away":"splash/p/05","take away":"splash/p/06","is":"splash/p/07","were up at":"splash/p/08","the drop goes down":"splash/p/09","were at":"splash/p/10","we land on":"splash/p/11","hops to the gold bar":"splash/p/12","in all":"splash/p/13","we did":"splash/p/14","hop":"splash/p/15","more":"splash/p/16","were on floor":"splash/p/17","go up":"splash/p/18","and":"splash/p/19","more is":"splash/p/20","the top is floor":"splash/p/21","the star is on floor":"splash/p/22","window":"splash/p/23","that one says":"splash/p/24","we want":"splash/p/25","this word is":"splash/p/26","noah":"splash/f/01","josiah":"splash/f/02","sea turtle":"splash/f/03","octopus":"splash/f/04","crab":"splash/f/05","dolphin":"splash/f/06","clownfish":"splash/f/07","whale":"splash/f/08","pufferfish":"splash/f/09","shark":"splash/f/10","sea otter":"splash/f/11","lobster":"splash/f/12","sea lion":"splash/f/13","squid":"splash/f/14"};
 /* CLIPS:END */
 function hallVoice(){ try { var V = window.HallVoice; return V && V.ready() && !TEST.noClips ? V : null; } catch (e) { return null; } }
 function clipKeys(text){ var V = hallVoice(); try { return V ? V.plan(text, CLIPS) : null; } catch (e) { return null; } }
@@ -1436,6 +1493,19 @@ function drawDropMarks(g){
     g.fillStyle = '#1f9d6b'; circ(g, mx, my, 15); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); if (!D.far) label(g, String(i + 1), mx, my + 1, 18, '#fff'); }
 }
 
+/* Reading drops: six blank landings, a green arc for each hop, and letters that land as the word is spelled. */
+function drawHopMarks(g){
+  var Hh = SC.hops; if (!Hh || !Hh.slots || (S.scene !== 'drop' && S.scene !== 'dip')) return; var i, q, nx = UY, ny = -UX, t = S.time;
+  for (i=0;i<=Hh.slots;i++){ q = posAt(Hh.base + i*HOPR); if (q.y > WL - 24) break; var lx = q.x - nx*112, ly = q.y - ny*112, ch = Hh.letters[i - 1];
+    g.strokeStyle = PAL.ink; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(q.x - nx*24, q.y - ny*24); g.lineTo(q.x - nx*48, q.y - ny*48); g.stroke();
+    if (i > 0 && ch) { g.fillStyle = '#37b38a'; rr(g, lx - 37, ly - 31, 74, 62, 14); g.fill(); g.strokeStyle = '#1c7a5c'; g.lineWidth = 4; g.stroke(); label(g, ch, lx, ly - 3, ch.length > 1 ? 36 : 42, '#fff', READ); }
+    else if (i > 0 && Hh.n && i <= Hh.n) { g.strokeStyle = PAL.ink; g.lineWidth = 4; g.setLineDash([8, 8]); g.fillStyle = 'rgba(255,255,255,.75)'; rr(g, lx - 37, ly - 31, 74, 62, 14); g.fill(); g.stroke(); g.setLineDash([]); }
+    if (Hh.lit === i && i > 0) { g.strokeStyle = PAL.gold; g.lineWidth = 7; if (Hh.n) { rr(g, lx - 43, ly - 37, 86, 74, 18); } else circ(g, q.x - nx*36, q.y - ny*36, 22 + Math.sin(t*8)*3); g.globalAlpha = 0.6 + 0.4*Math.sin(t*7); g.stroke(); g.globalAlpha = 1; } }
+  g.strokeStyle = '#1f9d6b'; g.lineWidth = 6; g.setLineDash([4, 10]);
+  for (i=0;i<Hh.hops;i++){ var a = posAt(Hh.base + i*HOPR), b = posAt(Hh.base + (i + 1)*HOPR); g.beginPath(); g.moveTo(a.x - nx*52, a.y - ny*52); g.quadraticCurveTo((a.x + b.x)/2 - nx*74, (a.y + b.y)/2 - ny*74, b.x - nx*52, b.y - ny*52); g.stroke(); } g.setLineDash([]);
+  for (i=0;i<Hh.hops;i++){ var a2 = posAt(Hh.base + i*HOPR), b2 = posAt(Hh.base + (i + 1)*HOPR); g.fillStyle = '#1f9d6b'; circ(g, (a2.x + b2.x)/2 - nx*64, (a2.y + b2.y)/2 - ny*64, 13); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); }
+}
+
 /* ---------- one frame ---------- */
 var lastT = 0;
 function layout(){
@@ -1448,7 +1518,7 @@ function frame(ts){
     updateBoat(dt); updatePip(dt); stepFx(dt); updateCam(dt); S.focus = (S.focus || 0) + (((ST && ST.cur) ? 1 : 0) - (S.focus || 0))*Math.min(1, dt*3);
     var g = ctx; drawSky(g); worldT(g);
     drawSkylines(g); drawRuins(g); drawCaveBack(g); drawMountain(g); drawHarbor(g);
-    drawWaterBack(g); drawRings(g); drawTowerBack(g); drawRails(g); drawTowerMarks(g); drawDropMarks(g); drawLever(g); drawLagoon(g);
+    drawWaterBack(g); drawRings(g); drawTowerBack(g); drawRails(g); drawTowerMarks(g); drawDropMarks(g); drawHopMarks(g); drawLever(g); drawLagoon(g);
     drawPipNow(g); drawBoatNow(g); drawWaterFront(g); drawTowerFront(g); drawCaveFront(g); drawLiftCogs(g); drawFx(g);
     g.setTransform(DPR, 0, 0, DPR, 0, 0); g.drawImage(SPR.vig, 0, 0, W, H);          /* soft dark corners pull the eye to the middle */
     if (S.scene === 'title') { var ls = Math.min(1, W/1000); g.drawImage(SPR.logo, W/2 - 450*ls, 10, 900*ls, 330*ls); }
@@ -1466,7 +1536,7 @@ function setEq(t){ var e = $('eq'); clearTimeout(flashTimer); e.className = '';
   e.innerHTML = m[1] + ' <span class="ch">' + m[2] + ' ' + q(m[3]) + '</span> = ' + q(m[4]);          /* the part that changes is green, like the green hops and green floors; the unknown sits in a dashed box */
 }
 function clearBody(){ elBody.innerHTML = ''; elBody.className = ''; }
-function clearTab(){ clearBody(); setEq(''); $('pic').textContent = ''; }
+function clearTab(){ clearBody(); setEq(''); $('pic').textContent = ''; hideCue(); }
 function mkBtn(cls, html, fn){ var b = el('button', cls, html); b.addEventListener('click', function(){ try { audioInit(); fn(b); } catch (e) { report(e); } }); return b; }
 function wobble(b){ b.classList.remove('nope'); void b.offsetWidth; b.classList.add('nope'); }
 function lockBody(){ elBody.classList.add('locked'); if (ST && ST.cur) ST.cur.unlocked = false; }
@@ -1484,6 +1554,7 @@ function pickChoice(cur, v, b){
   if (v === cur.expect) { cur.cdone = true; lockBody(); b.classList.add('right'); sfx.right(); o.onRight(); return; }
   if (SC.kr) SC.kr.shake = S.time;
   cur.miss++; cur.cmiss++; cur.first = false; cur.fast = (now() - cur.tU < 1000) ? cur.fast + 1 : 0; sfx.hop(); wobble(b); lockBody();   /* wrong-tap lockout until the correction line ends */
+  if (o.onMiss) o.onMiss(v);
   if (o.onWrong) { o.onWrong(v, b); return; }
   b.classList.add('out');
   var pre = cur.fast >= 2 ? "Let's look again. " : '';
@@ -1496,6 +1567,13 @@ function pickChoice(cur, v, b){
 }
 function record(cur){
   var it = cur.item, s = P.skills[it.skill] || (P.skills[it.skill] = { n:0, f:0 }); s.n++; if (cur.first) s.f++;
+  if (it.skill === 'seg' || it.skill === 'spell') { var key = it.skill, h = P.rh[key] || (P.rh[key] = []), top = key === 'seg' ? SEG_MAX[S.who] : 3, n2, sm = 0, j;
+    /* each reading skill finds its own level: up after two first tries in a row while it is new (then 4 of the last 5), down after an item the game had to show */
+    if (cur.modeled) { if (P[key] > 1) P[key]--; P.rh[key] = []; }
+    else { h.push(cur.first ? 1 : 0); if (h.length > 5) h.shift(); n2 = h.length; for (j=0;j<n2;j++) sm += h[j];
+      if ((s.n <= 8 ? (n2 >= 2 && h[n2 - 1] && h[n2 - 2]) : (n2 >= 5 && sm >= 4)) && P[key] < top) { P[key]++; P.rh[key] = []; } }
+    if (it.bd) { P.bdn++; if (cur.bdMiss) P.bdm++; }
+    save(); return; }
   if (it.skill === 'read') { var w = it.target.w, ws = P.words[w] || (P.words[w] = { n:0, f:0 }); ws.n++; if (cur.first) ws.f++;
     if (!cur.first && P.retry.indexOf(w) < 0) { P.retry.push(w); if (P.retry.length > 12) P.retry.shift(); } }
   else { P.hist.push(cur.first ? 1 : 0); if (P.hist.length > 5) P.hist.shift();          /* step up after 4 first-try answers out of the last 5 */
@@ -1503,16 +1581,46 @@ function record(cur){
     if (P.hist.length >= 5 && sum >= 4 && P.math < (S.who === 'noah' ? 3 : 4)) { P.math++; P.hist = []; } }
   save();
 }
-function finishItem(cur, line, hold){
+function finishItem(cur, line, hold, cap){
   cur.over = true; lockBody(); record(cur);
   sayThen(line, function(){ if (cur.modeled && !cur.it.ret) { if (ST.retFront) { if (ST.retFront()) ST.queue.unshift({ gen:cur.it.gen, ret:true }); } else ST.queue.push({ gen:cur.it.gen, ret:true }); }     /* a modeled item comes back once, with new numbers */
-    later(runItem, hold || 700); }, { cap:line }, 9000 + (hold || 0));
+    later(runItem, hold || 700); }, { cap:cap || line }, 9000 + (hold || 0));
 }
 function runItem(){
   if (!ST) return; var it = ST.queue.shift();
   if (!it || ST.n >= 12) { var d = ST.done; ST.cur = null; ST.queue = []; clearTab(); d(); return; }
   var item = it.gen(it.ret), cur = { it:it, item:item, miss:0, modeled:false, first:true, prompt:function(cb){ (cb || nop)(); } }; ST.cur = cur; ST.n++; clearTab();
   elBody.style.opacity = '0'; setTimeout(function(){ elBody.style.opacity = ''; }, 40); PRESENT[item.kind](cur, item);
+}
+function rideMode(){ var m = P && P.mode; return m === 'math' ? 'math' : (m === 'mix' ? (P.rides % 2 ? 'math' : 'read') : 'read'); }     /* Mix takes turns by whole rides */
+function rlvl(k){ return clamp(P[k]|0, 1, k === 'seg' ? SEG_MAX[S.who] : 3); }
+function noteMix(cur, want, got){ var k = want + '>' + got; P.conf[k] = (P.conf[k] || 0) + 1; if (TWIN[want] && TWIN[got]) cur.bdMiss = true; }
+/* one sound at a time: the Claude voice says it when it can, a soft tap marks it when it cannot */
+function soundThen(g, cb){ var V = hallVoice(), f = V && SAVE.sounds !== false && !muted ? V.sound(g) : null;
+  if (f) { sayThen(g, cb, { clips:[f], quiet:true, gap:120 }, 2500); return; }                 /* your recorded letter sound */
+  if (soundsOn() && SOUND_DEFAULT[g]) sayThen(SOUND_DEFAULT[g], cb, { claudeOnly:true, quiet:true, rate:0.9, gap:120 }, 2500); else { sfx.tap(); later(cb, 450); } }
+function soundChain(toks, each, cb){ var tok = ++chainTok, i = 0; (function step(){ if (tok !== chainTok) return; if (i >= toks.length) { if (cb) cb(); return; } if (each) each(toks[i], i); soundThen(toks[i], function(){ i++; step(); }); })(); }
+/* b, d and p drawn stroke by stroke with the cues from the OG manual: b is bat then ball, d starts like a c */
+var LFORM = { b:['M52 14 L52 150', 'M52 112 C52 80 112 80 112 114 C112 150 52 152 52 118'], d:['M108 96 C92 76 48 80 48 114 C48 150 92 154 108 134', 'M110 114 L110 14 L110 150'], p:['M52 84 L52 206', 'M52 112 C52 80 112 80 112 114 C112 150 52 152 52 118'] };
+function letterCue(ch){ var f = LFORM[ch]; if (!f) return null; var d = el('div', 'lform');
+  d.innerHTML = '<svg viewBox="0 0 160 220" aria-hidden="true"><line class="sky" x1="10" y1="14" x2="150" y2="14"/><line class="base" x1="10" y1="150" x2="150" y2="150"/><path class="s1" pathLength="1" d="' + f[0] + '"/><path class="s2" pathLength="1" d="' + f[1] + '"/></svg>'; return d; }
+/* the drawing floats over the scene beside the card, big enough to copy with a finger in the air */
+function hideCue(){ var o = $('lcue'); if (o && o.parentNode) o.parentNode.removeChild(o); }
+function showCue(ch){ hideCue(); var c = letterCue(ch); if (!c) return false; var d = el('div', sideMode() ? 'side' : ''); d.id = 'lcue'; d.appendChild(c); $('ui').appendChild(d); return true; }
+function cueLine(ch){ return ch === 'b' ? 'b is bat then ball.' : (ch === 'd' ? 'd starts like a c.' : (ch === 'p' ? 'p is line down then ball.' : '')); }
+function hopsBegin(slots){
+  var top = ST.top || M.drop, end = ST.end || M.dropEnd, need = (slots + 1)*HOPR + 40, base = (B.d >= top - 1 && B.d + need <= end) ? B.d : top, p = posAt(base);
+  SC.drop = null; SC.hops = { base:base, slots:slots, hops:0, n:0, letters:[], lit:-1 };
+  setFR({ cx:p.x + 230, cy:p.y + 300, w:1000, h:920, side:true }); return SC.hops;
+}
+/* Hop once for each sound, then Done. The child decides when to stop, so the count is his. */
+function hopStage(cur, Hh, lead, check){
+  clearBody(); cur.stage = 'build'; Hh.hops = 0;
+  var row = el('div', 'rowb'), done = mkBtn('act go', '\u2713 Done', function(){ if (!cur.unlocked || cur.stage !== 'build' || !Hh.hops) return; cur.stage = 'check'; lockBody(); check(Hh.hops); });
+  done.id = 'hopdone'; done.hidden = true;
+  row.appendChild(mkBtn('act', '\u25BC Hop', function(){ if (!cur.unlocked || cur.stage !== 'build' || Hh.hops >= Hh.slots) return; Hh.hops++; boatTo(Hh.base + Hh.hops*HOPR, 0.3, null, 'hop'); sfx.set(Hh.hops - 1); done.hidden = false; }));
+  row.appendChild(done); elBody.appendChild(row); lockBody();
+  sayThen(lead, function(){ later(function(){ unlockBody(cur); }, 400); }, { rate:0.9 }, 10000);
 }
 function towerFrame(f, k, N){
   var fh = fhOf(N);
@@ -1562,6 +1670,60 @@ var PRESENT = {
       sayThen("We're up at " + it.a + '. ' + q, function(){ later(function(){ unlockBody(cur); }, 600); }, null, 12000);
     }
     if (Math.abs(B.d - base) > 2) { say('Back up to the top!', null, { quiet:true }); boatTo(base, 1.8, begin, 'chain'); } else begin();
+  },
+  /* Sound Hops: hear a word, hop once for each sound. The slope shows the same six landings every time, so the track never gives the count away. */
+  hops: function(cur, it){
+    var Hh = hopsBegin(6), w = it.w, show = ogLegal(w, P.og) === null;          /* letters only appear for words he can already decode */
+    ST.used[w] = 1; setEq(''); $('pic').textContent = it.e || ''; showTab();
+    cur.prompt = function(cb){ sayThen(w + '.', cb || nop, { rate:0.85 }, 5000); };
+    function back(cb){ Hh.hops = 0; boatTo(Hh.base, 0.7, cb, 'chain'); }
+    function ask(lead){ hopStage(cur, Hh, lead, function(n){
+        if (n === it.n) { cur.cdone = true; sfx.right(); Hh.n = it.n;
+          soundChain(it.toks, function(g, i){ Hh.lit = i + 1; if (show) Hh.letters[i] = g; }, function(){ Hh.lit = -1; finishItem(cur, 'Yes! ' + it.n + ' sounds. ' + w + '.', 700); }); return; }
+        cur.miss++; cur.cmiss = (cur.cmiss || 0) + 1; cur.first = false; sfx.hop();
+        if (cur.cmiss >= 2) { cur.modeled = true;                 /* second miss: the boat hops it while each sound is heard */
+          sayThen("Let's hop it together.", function(){ back(function(){ Hh.n = it.n;
+            soundChain(it.toks, function(g, i){ Hh.hops = i + 1; Hh.lit = i + 1; if (show) Hh.letters[i] = g; boatTo(Hh.base + (i + 1)*HOPR, 0.3, null, 'hop'); }, function(){ Hh.lit = -1; finishItem(cur, w + '. ' + it.n + ' sounds.', 700); }); }); }, null, 5000); }
+        else sayThen("Let's listen again.", function(){ back(function(){ ask(w + '.'); }); }, null, 5000); }); }
+    function begin(){ ask('Hop once for each sound. ' + w + '.'); }
+    if (Math.abs(B.d - Hh.base) > 2) { say('Back up to the top!', null, { quiet:true }); boatTo(Hh.base, 1.8, begin, 'chain'); } else begin();
+  },
+  /* Spell Drop: say it, map it, write it. Hop the sounds, then each letter tile carries the boat down one landing. */
+  spell: function(cur, it){
+    var Hh = hopsBegin(6), w = it.w, toks = it.toks; ST.used[w] = 1; cur.tokens = toks; setEq(''); $('pic').textContent = it.e || ''; showTab();
+    cur.prompt = function(cb){ sayThen(w + '.', cb || nop, { rate:0.85 }, 5000); };
+    function write(){ clearBody(); cur.stage = 'rep'; cur.fill = 0; Hh.n = it.n; Hh.hops = 0; Hh.lit = 1; var rmiss = 0, slots = el('div', 'slots'), tray = el('div', 'tray'), sl = [], tl = [];
+      toks.forEach(function(tk){ var s = el('div', 'slot'); s.setAttribute('data-g', tk); slots.appendChild(s); sl.push(s); });
+      it.tiles.forEach(function(tk){ var b = mkBtn('tile2', tk, function(){ if (!cur.unlocked || cur.stage !== 'rep' || b.classList.contains('used')) return; var want = toks[cur.fill], k;
+          if (tk === want) { for (k=0;k<tl.length;k++) tl[k].classList.remove('glow'); b.classList.add('used'); sl[cur.fill].textContent = tk; sl[cur.fill].className = 'slot full'; Hh.letters[cur.fill] = tk; cur.fill++; rmiss = 0; hideCue();
+            Hh.hops = cur.fill; Hh.lit = cur.fill + 1; boatTo(Hh.base + cur.fill*HOPR, 0.3, null, 'hop'); sfx.set(cur.fill); tileSound(tk);
+            if (cur.fill === toks.length) { Hh.lit = -1; finishItem(cur, 'You spelled it! ' + reinforce(w, toks), 900, 'You spelled ' + w + '!'); } return; }
+          rmiss++; cur.miss++; cur.first = false; sfx.hop(); wobble(b); lockBody(); noteMix(cur, want, tk);
+          if (rmiss >= 2) { cur.modeled = true; sl[cur.fill].classList.add('ghost');          /* second miss on a letter: show it, and for b, d and p draw it */
+            for (k=0;k<tl.length;k++) if (tl[k].getAttribute('data-g') === want && !tl[k].classList.contains('used')) { tl[k].classList.add('glow'); break; }
+            var c = showCue(want);
+            sayThen((c ? cueLine(want) + ' ' : '') + 'Tap the glowing one.', function(){ unlockBody(cur); }, null, 7000); }
+          else sayThen('Try again. ' + w + '.', function(){ later(function(){ unlockBody(cur); }, 300); }, { rate:0.9 }, 6000); });
+        b.setAttribute('data-g', tk); tl.push(b); tray.appendChild(b); });
+      elBody.appendChild(slots); elBody.appendChild(tray); lockBody(); boatTo(Hh.base, 0.9, null, 'chain');
+      sayThen('Now spell it. ' + w + '.', function(){ later(function(){ unlockBody(cur); }, 400); }, { rate:0.9 }, 8000); }
+    function begin(){ hopStage(cur, Hh, 'Spell. ' + w + '. First hop the sounds.', function(n){
+        if (n === it.n) { sfx.right(); Hh.n = it.n; sayThen(it.n + ' sounds.', write, null, 4000); return; }
+        cur.mapMiss = true; sfx.hop();                              /* the map step is a helper: a miscount is shown once and does not count against the spelling */
+        sayThen("Let's hop it together.", function(){ Hh.hops = 0; boatTo(Hh.base, 0.7, function(){ Hh.n = it.n;
+          soundChain(toks, function(g, i){ Hh.hops = i + 1; Hh.lit = i + 1; boatTo(Hh.base + (i + 1)*HOPR, 0.3, null, 'hop'); }, function(){ Hh.lit = -1; write(); }); }, 'chain'); }, null, 5000); }); }
+    if (Math.abs(B.d - Hh.base) > 2) { say('Back up to the top!', null, { quiet:true }); boatTo(Hh.base, 1.8, begin, 'chain'); } else begin();
+  },
+  /* First sound: hear a word, find the letter it starts with. b, d and p sit side by side when the word starts with one of them. */
+  first: function(cur, it){
+    var Hh = hopsBegin(3), w = it.w, q = w + '. What is the first sound?', hasCue = !!LFORM[it.ans]; Hh.slots = 0;
+    ST.used[w] = 1; setEq(''); $('pic').textContent = it.e || ''; showTab();
+    cur.prompt = function(cb){ sayThen(q, cb || nop, { rate:0.9 }, 6000); };
+    showChoices(cur, it.choices, it.ans, { cls:'words big', onMiss:function(v){ noteMix(cur, it.ans, v); },
+      model:hasCue ? function(cb){ showCue(it.ans); sayThen(cueLine(it.ans), cb, null, 6000); } : null, modelLine:hasCue ? 'Watch.' : 'Here it is.',
+      onRight:function(){ boatTo(Hh.base + 3*HOPR, 0.6, null, 'hop'); finishItem(cur, 'Yes! ' + w + '.', 700); } });
+    function begin(){ sayThen(q, function(){ later(function(){ unlockBody(cur); }, 600); }, { rate:0.9 }, 8000); }
+    if (Math.abs(B.d - Hh.base) > 2) { say('Back up to the top!', null, { quiet:true }); boatTo(Hh.base, 1.8, begin, 'chain'); } else begin();
   },
   tray: function(cur, it){
     var D = SC.drop = { noah:true, base:B.d, pearls:it.a }, fr = el('div', 'frame'), cells = [], gone = [], i;
@@ -1671,7 +1833,7 @@ function station(sg, gens, intro, done, extra){
 }
 var STOP = {
   dock: function(){
-    $('pRow').hidden = true; setFR({ cx:520, cy:400, w:1250, h:700 }); var row = el('div', 'rowb');
+    S.read = rideMode() === 'read'; $('pRow').hidden = true; setFR({ cx:520, cy:400, w:1250, h:700 }); var row = el('div', 'rowb');
     BOATS.forEach(function(c, i){ var b = mkBtn('paint' + (P.boat === i ? ' pick' : ''), '', function(){ P.boat = i; save(); sfx.pop(); bubbles(posAt(B.d).x, WL, 4, 80); var ps = row.querySelectorAll('.paint'); for (var k=0;k<ps.length;k++) ps[k].classList.toggle('pick', k === i); });
       b.style.background = c; b.setAttribute('aria-label', 'Boat paint ' + (i + 1)); row.appendChild(b); });
     elBody.appendChild(row); var go = mkBtn('act go', 'Go!', function(){ if (go._used) return; go._used = true; sfx.right(); sayThen('All aboard!', nextStep, null, 4000); }); go.id = 'go'; elBody.appendChild(go);
@@ -1679,10 +1841,12 @@ var STOP = {
   },
   lift: function(sg){ station(sg, function(i){ return function(){ return genLift(S.who, P.math, i, rng); }; }, 'Click, click, click. Up we go!', nextStep, { seg:1, fr:[0.15, 0.45] }); },
   /* the little drop: one take-away problem on a short slope that stops above the water */
-  dip: function(sg){ SC.drop = null; SC.lift = null; var p = posAt(M.dipTop); setFR({ cx:p.x + 230, cy:p.y + 300, w:1000, h:920, side:true });
+  dip: function(sg){ SC.drop = null; SC.hops = null; SC.lift = null; var p = posAt(M.dipTop); setFR({ cx:p.x + 230, cy:p.y + 300, w:1000, h:920, side:true });
+    if (S.read) { station({ items:2 }, function(){ return function(){ return genSeg(S.who, rlvl('seg'), rng, ST && ST.used); }; }, 'A little drop first!', nextStep, { top:M.dipTop, end:M.dip }); return; }
     station(sg, function(){ return function(){ return genDrop(S.who, P.math, false, rng); }; }, 'A little drop first!', nextStep, { top:M.dipTop, end:M.dip }); },
-  lift2: function(sg){ SC.drop = null; station(sg, function(i){ return function(){ return genLift(S.who, P.math, i + 2, rng); }; }, 'Click, click, click. Even higher!', nextStep, { seg:4, fr:[0.4] }); },
-  drop: function(sg){ SC.drop = null; SC.lift = null; var p = posAt(M.drop); setFR({ cx:p.x + 230, cy:p.y + 300, w:1000, h:920, side:true });
+  lift2: function(sg){ SC.drop = null; SC.hops = null; station(sg, function(i){ return function(){ return genLift(S.who, P.math, i + 2, rng); }; }, 'Click, click, click. Even higher!', nextStep, { seg:4, fr:[0.4] }); },
+  drop: function(sg){ SC.drop = null; SC.hops = null; SC.lift = null; var p = posAt(M.drop); setFR({ cx:p.x + 230, cy:p.y + 300, w:1000, h:920, side:true });
+    if (S.read) { station(sg, function(){ return function(){ return genSpell(S.who, rlvl('spell'), P.og, rng, ST && ST.used, P.bd !== false); }; }, 'Here comes the big drop!', nextStep, { top:M.drop, end:M.dropEnd }); return; }
     station(sg, function(){ return function(){ return genDrop(S.who, P.math, true, rng); }; }, 'Here comes the big drop!', nextStep, { top:M.drop, end:M.dropEnd }); },
   fork: function(){
     $('pRow').hidden = true; setFR({ cx:CAVE0 + 130, cy:330, w:1250, h:720 }); var row = el('div', 'rowb');
@@ -1745,23 +1909,30 @@ function enter(who){
   S.epoch++; S.who = who; P = SAVE.profiles[who]; S.errs = 0; S.fork = 0; S.forkSet = false; $('home').hidden = false; startTune(); STEP = -1; nextStep();
 }
 function openParent(){
-  var sh = $('sheet'), html = '<h2>Grown-ups corner</h2><div class="muted">Each boy has his own settings and progress. First try means no wrong tap on that item.</div>';
+  var sh = $('sheet'), html = '<h2>Grown-ups corner</h2><div class="muted">Each boy has his own settings and progress. First try means no wrong tap on that item. A Reading ride has Sound Hops on the little drop, Spell Drop on the big drop and words in the cave. The ramps and the tower are still math until their reading stations are built. Sound Hops and Spell Drop move up and down by themselves; the menus show where each has settled.</div>';
   function sel(who, key, opts){ var s = '<select data-who="' + who + '" data-key="' + key + '">'; opts.forEach(function(o){ s += '<option value="' + o[0] + '"' + (String(SAVE.profiles[who][key]) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>'; }); return s + '</select>'; }
   ['noah', 'josiah'].forEach(function(who){ var p = SAVE.profiles[who], k, rows = '';
     var og = []; for (k=1;k<OG_STEPS.length;k++) og.push([k, 'Step ' + k + ': ' + OG_STEPS[k].name]);
     var math = who === 'noah' ? [[1, 'Within 5'], [2, 'Within 10'], [3, 'Within 10, counts to 20']] : [[1, 'J1: within 10'], [2, 'J2: within 20, no crossing ten'], [3, 'J3: crossing ten'], [4, 'J4: missing numbers']];
     for (k in SKILLS) { var d = p.skills[k]; if (d) rows += '<tr><td>' + SKILLS[k] + '</td><td>' + d.f + ' of ' + d.n + ' first try</td></tr>'; }
-    html += '<h3>' + RID[who].name + ' (' + p.rides + ' rides)</h3><label>OG step' + sel(who, 'og', og) + '</label><label>Math step' + sel(who, 'math', math) + '</label>' +
+    var seg = who === 'noah' ? [[1, 'Words with 2 or 3 sounds'], [2, 'Adds sh, ch, th and ck words']] : [[1, 'Words with 2 or 3 sounds'], [2, 'Adds sh, ch, th and ck words'], [3, 'Adds blends: 4 and 5 sounds']];
+    var spl = who === 'noah' ? [[1, 'First sound only'], [2, 'Short a words'], [3, 'Short a and i words']] : [[1, 'Short a and i words'], [2, 'All short vowels'], [3, 'Adds sh, ch and th']];
+    var mix = [], ck; for (ck in p.conf) mix.push([ck, p.conf[ck]]); mix.sort(function(x, y){ return y[1] - x[1]; });
+    var mixTxt = mix.slice(0, 5).map(function(m){ var q = m[0].split('>'); return 'picked ' + q[1] + ' for ' + q[0] + ' (' + m[1] + ')'; }).join(', ');
+    html += '<h3>' + RID[who].name + ' (' + p.rides + ' rides)</h3><label>Ride' + sel(who, 'mode', [['read', 'Reading'], ['math', 'Math'], ['mix', 'Mix: takes turns each ride']]) + '</label>' +
+      '<label>OG step' + sel(who, 'og', og) + '</label><label>Sound Hops' + sel(who, 'seg', seg) + '</label><label>Spell Drop' + sel(who, 'spell', spl) + '</label>' +
+      '<label>b, d and p side by side' + sel(who, 'bd', [['true', 'On'], ['false', 'Off']]) + '</label><label>Math step' + sel(who, 'math', math) + '</label>' +
       '<label>Kraken' + sel(who, 'kraken', [['calm', 'Calm'], ['splashy', 'Splashy']]) + '</label><label>Calm ride (slower drops)' + sel(who, 'calm', [['false', 'Off'], ['true', 'On']]) + '</label>' +
       '<label>Short ride (1 item per stop)' + sel(who, 'short', [['false', 'Off'], ['true', 'On']]) + '</label>' + (rows ? '<table>' + rows + '</table>' : '<div class="muted">No rides yet.</div>') +
-      (p.retry.length ? '<div class="muted">Words to revisit: ' + p.retry.join(', ') + '</div>' : '') + '<button class="btn" data-reset="' + who + '">Reset ' + RID[who].name + '</button>'; });
+      (p.retry.length ? '<div class="muted">Words to revisit: ' + p.retry.join(', ') + '</div>' : '') +
+      (p.bdn ? '<div class="muted">b, d, p items: ' + p.bdn + ', with a mix-up: ' + p.bdm + '</div>' : '') + (mixTxt ? '<div class="muted">Letter mix-ups: ' + mixTxt + '</div>' : '') + '<button class="btn" data-reset="' + who + '">Reset ' + RID[who].name + '</button>'; });
   html += '<h3>Voice</h3><div class="muted">' + (claudeTTS && !claudeOff ? 'Using the Claude voice. Letter sounds play in spelling only.' : 'The Claude voice is not offered here, so the device voice speaks whole words and phrases only.') + '</div>';
   if (claudeTTS && !claudeOff) { html += '<label>Voice<select id="pvoice">'; VOICES.forEach(function(v){ html += '<option' + (SAVE.voice === v ? ' selected' : '') + '>' + v + '</option>'; }); html += '</select></label><label>Letter sounds<select id="psnd"><option value="true"' + (SAVE.sounds ? ' selected' : '') + '>On</option><option value="false"' + (SAVE.sounds ? '' : ' selected') + '>Off</option></select></label>'; }
   html += '<h3>Music</h3><label>Ride music (silent during questions)<select id="pmus"><option value="true"' + (SAVE.music ? ' selected' : '') + '>On</option><option value="false"' + (SAVE.music ? '' : ' selected') + '>Off</option></select></label><div class="muted">Music from OpenGameArt.org: "Cave Background Music" by maksipuk17 (OGA-BY 3.0) and "Treasure Hunter" (CC0), both trimmed to loop. "The Last Encounter" by Matthew Pablo, www.matthewpablo.com (CC-BY-SA 3.0), re-leveled. Splash sounds: Peludo (CC0) and "Ocean splash" (CC0), trimmed.</div>';
   html += '<button class="btn" id="pclose">Close</button>'; sh.innerHTML = html;
   var ss = sh.querySelectorAll('select[data-who]'), i;
   for (i=0;i<ss.length;i++) ss[i].addEventListener('change', function(ev){ var s = ev.target, p = SAVE.profiles[s.getAttribute('data-who')], key = s.getAttribute('data-key'), v = s.value;
-    p[key] = (key === 'og' || key === 'math') ? +v : (v === 'true' ? true : (v === 'false' ? false : v)); if (key === 'math') p.hist = []; save(); });
+    p[key] = (key === 'og' || key === 'math' || key === 'seg' || key === 'spell') ? +v : (v === 'true' ? true : (v === 'false' ? false : v)); if (key === 'math') p.hist = []; if (key === 'seg' || key === 'spell') p.rh[key] = []; save(); });
   var rs = sh.querySelectorAll('[data-reset]'); for (i=0;i<rs.length;i++) rs[i].addEventListener('click', function(ev){ var who = ev.target.getAttribute('data-reset'); SAVE.profiles[who] = fresh(who); save(); openParent(); });
   if ($('pvoice')) $('pvoice').addEventListener('change', function(ev){ SAVE.voice = ev.target.value; save(); audioInit(); say('Emergency thrusters!', null, { quiet:true }); });
   if ($('psnd')) $('psnd').addEventListener('change', function(ev){ SAVE.sounds = ev.target.value === 'true'; save(); });
@@ -1779,7 +1950,7 @@ function bindUI(){
     if (w.x > LAD_X - 20 && w.x < LAD_X + LAD_W + 20 && f >= 1 && f <= T.N) c.floorTap(f); } catch (e) { report(e); } });
   window.addEventListener('keydown', function(ev){ try { var k = ev.key, a;
     if (k >= '1' && k <= '4') { var bs = elBody.querySelectorAll('.choice'); if (bs[+k - 1]) bs[+k - 1].click(); }
-    else if (k === 'Enter' || k === ' ' || k === 'ArrowDown' || k === 'ArrowUp') { if (ev.target && ev.target.tagName === 'BUTTON') return; a = elBody.querySelector('.act'); if (a && !a.hidden) a.click(); else $('ear').click(); ev.preventDefault(); } } catch (e) { report(e); } });
+    else if (k === 'Enter' || k === ' ' || k === 'ArrowDown' || k === 'ArrowUp') { if (ev.target && ev.target.tagName === 'BUTTON') return; a = k === 'Enter' && $('hopdone') && !$('hopdone').hidden ? $('hopdone') : elBody.querySelector('.act'); if (a && !a.hidden) a.click(); else $('ear').click(); ev.preventDefault(); } } catch (e) { report(e); } });
   var rz = null; window.addEventListener('resize', function(){ clearTimeout(rz); rz = setTimeout(function(){ try { layout(); } catch (e) { report(e); } }, 80); });
 }
 
@@ -1787,7 +1958,7 @@ function bindUI(){
 layout(); buildCaches(); bindUI(); loadSave(); clipBoot(); toTitle();
 if (!TEST.manualFrames) requestAnimationFrame(frame);
 window.__splash = { buildPhoto:buildPhoto, SPR:SPR, splashLoad:splashLoad, splashBuf:function(){ return SPLASH_BUF; }, sfx:sfx, MUS:MUS, TRACKS:TRACKS, musicWant:musicWant, musicMode:musicMode, musicTheme:musicTheme, musicTick:musicTick, audioInit:audioInit, S:S, SAVE:SAVE, RIDE:RIDE, CLIPS:CLIPS, M:M, B:B, st:function(){ return ST; }, sc:function(){ return SC; }, P:function(){ return P; }, frame:frame, layout:layout, enter:enter, toTitle:toTitle, openParent:openParent, flushSave:flushSave,
-  genLift:genLift, genDrop:genDrop, genClimb:genClimb, genExpress:genExpress, towerN:towerN, SPOTX:SPOTX, krTypes:krTypes, genWord:genWord, numClips:numClips, towerTypes:towerTypes, mkSet:mkSet, ogLegal:ogLegal, graphemes:graphemes, clipKeys:clipKeys, say:say, store:store, fresh:fresh, applySave:applySave, posAt:posAt, cam:CAM,
+  genLift:genLift, genDrop:genDrop, genClimb:genClimb, genExpress:genExpress, towerN:towerN, SPOTX:SPOTX, krTypes:krTypes, genWord:genWord, numClips:numClips, genSeg:genSeg, genSpell:genSpell, segPool:segPool, soundsOf:soundsOf, rideMode:rideMode, letterCue:letterCue, towerTypes:towerTypes, mkSet:mkSet, ogLegal:ogLegal, graphemes:graphemes, clipKeys:clipKeys, say:say, store:store, fresh:fresh, applySave:applySave, posAt:posAt, cam:CAM,
   lastError:function(){ return lastErr; }, clearError:function(){ lastErr = null; } };
 })();
 </script>
