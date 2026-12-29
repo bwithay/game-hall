@@ -315,7 +315,7 @@ function flushSave(){
 
 /* ---------- state ---------- */
 var S = { mode:'menu', epoch:0, deck:null, pearls:0, goal:15, streak:0, target:null, last:'', retry:[], wave:[], waveHold:false, missT:0, catchLock:false,
-          hazards:[], penny:null, snacks:[], eaten:0, pop:0, eatPop:0, pearlPop:0, bigT:0, scale:1, turboT:0, slowT:0, y:0.5, ty:0.5, held:0, time:0, mouth:0,
+          hazards:[], penny:null, snacks:[], eaten:0, pop:0, eatPop:0, pearlPop:0, bonus:0, bonusT:0, bigT:0, scale:1, turboT:0, slowT:0, y:0.5, ty:0.5, held:0, time:0, mouth:0,
           parts:[], bubbles:[], stats:{ caught:0, wrong:[], missed:0 }, tangle:null };
 function later(fn, ms){ var ep = S.epoch; return setTimeout(function(){ if (ep === S.epoch) { try { fn(); } catch (e) { report(e); } } }, ms*SPEED); }
 var lastErr = null;
@@ -710,6 +710,7 @@ function pickTarget(){
 }
 function spawnWave(again, lead){
   if (S.mode !== 'play') return;
+  if (S.bonus > 0) return;                             /* words wait for the interlude to finish */
   if (!again || !S.target) S.target = pickTarget();
   var tg = S.target, pool = shuffle(tg.grp.all.filter(function(x){ return x !== tg.w; })).slice(0, 3), words = shuffle([tg.w].concat(pool));
   var lanes = shuffle(LANES.slice()), order = shuffle([0, 1, 2, 3]), gap = Math.max(150, W*0.17);
@@ -737,11 +738,26 @@ function handleCatch(c){
   S.parts.push({ k:'fly', x:m.x, y:m.y, tx:mg0.px + mg0.pw/2 + (S.pearls - 1)*mg0.pw, ty:mg0.py, vx:0, vy:0, life:0, max:0.55, s:8, c:'#fff' });
   var lead = pick(['Yes! ', 'Nice catch! ', 'You got it! ']);
   if (S.streak % 3 === 0) { S.turboT = 4; sfx.turbo(); lead = 'Turbo shark! '; }
-  if (!S.penny && S.bigT <= 0 && Math.random() < 0.45) S.penny = { x:W + 160, lane:pick(HAZ_LANES), y:0, bob:Math.random()*6 };
-  var went = false; function go(){ if (went) return; went = true; if (S.mode !== 'play') return; if (S.pearls >= S.goal) openWin(); else spawnWave(false); }
+  /* the kids' coin chase happens BETWEEN word problems, never during one,
+     so nothing competes with the reading */
+  var wantBonus = S.bonus === 0 && S.bigT <= 0 && S.pearls < S.goal && Math.random() < 0.45;
+  var went = false; function go(){ if (went) return; went = true; if (S.mode !== 'play') return; if (S.pearls >= S.goal) { openWin(); return; } if (wantBonus) startBonus(); else spawnWave(false); }
   say(lead + reinforce(tg.w, dk), go, { cap:lead + tg.w + '!', clips:partClips(lead, tg.w, dk) });
   later(go, 12000);                                    /* safety net: play continues even if a voice never reports back */
 }
+/* ---- bonus interlude: coin chase, then snack fish, with no words on screen ---- */
+function startBonus(){
+  if (S.mode !== 'play') return;
+  S.bonus = 1; S.bonusT = 0; S.wave = []; S.waveHold = false;
+  S.penny = { x:W + 160, lane:pick(HAZ_LANES), y:0, bob:Math.random()*6 };
+  tone(880, 0.12, 'triangle', 0.12); tone(1174.7, 0.18, 'triangle', 0.1, 0.12);   /* a small sparkle cue */
+}
+function endBonus(){
+  if (S.bonus === 0) return;
+  S.bonus = 0; S.bonusT = 0; S.penny = null; S.snacks = [];
+  if (S.mode === 'play') { if (S.pearls >= S.goal) openWin(); else spawnWave(false); }
+}
+
 /* ---- seaweed tangle: a wrong catch becomes a build-the-word rep ---- */
 var elT = $('tangle'), elTB = $('tBody'), drag = null;
 function openTangle(wrong){
@@ -849,13 +865,13 @@ function showPad(){ $('pad').hidden = !(S.mode === 'play' && touchy && W >= 700)
 function startDeck(dk){
   S.epoch++; hush(); audioInit(); startTune();
   S.deck = dk; S.goal = dk.goal; S.pearls = 0; S.streak = 0; S.target = null; S.last = ''; S.retry = []; S.wave = []; S.hazards = []; S.penny = null; S.snacks = []; S.eaten = 0; S.pop = 0; S.eatPop = 0; S.pearlPop = 0;
-  S.bigT = 0; S.scale = 1; S.turboT = 0; S.slowT = 0; S.y = 0.5; S.ty = 0.5; S.parts = []; S.stats = { caught:0, wrong:[], missed:0 }; S.tangle = null; S.mode = 'play';
+  S.bigT = 0; S.scale = 1; S.turboT = 0; S.slowT = 0; S.bonus = 0; S.bonusT = 0; S.y = 0.5; S.ty = 0.5; S.parts = []; S.stats = { caught:0, wrong:[], missed:0 }; S.tangle = null; S.mode = 'play';
   $('menu').hidden = true; $('win').hidden = true; elT.hidden = true; $('home').hidden = false; $('bubble').hidden = false; $('gPrompt').textContent = ''; $('pic').textContent = ''; showPad();
   var went = false; function go(){ if (went) return; went = true; spawnWave(false); }
   say(dk.name + '. Listen, then catch the word you hear.', go); later(go, 8000);
 }
 function toMenu(){
-  S.epoch++; hush(); S.mode = 'menu'; S.wave = []; S.hazards = []; S.penny = null; S.snacks = []; S.tangle = null; S.bigT = 0; S.scale = 1; S.turboT = 0;
+  S.epoch++; hush(); S.mode = 'menu'; S.wave = []; S.hazards = []; S.penny = null; S.snacks = []; S.tangle = null; S.bigT = 0; S.scale = 1; S.turboT = 0; S.bonus = 0; S.bonusT = 0;
   $('menu').hidden = false; $('win').hidden = true; elT.hidden = true; $('home').hidden = true; $('bubble').hidden = true; $('pad').hidden = true; buildDecks();
 }
 var lastT = 0;
@@ -894,7 +910,7 @@ function update(dt){
     if (p.laneT !== undefined) { p.lane += (p.laneT - p.lane)*Math.min(1, dt*2.2); if (Math.abs(p.laneT - p.lane) < 0.004) { p.lane = p.laneT; delete p.laneT; } }
     p.y = laneY(p.lane);
     if (S.parts.length < 60 && Math.random() < dt*7) S.parts.push({ k:'dot', x:p.x + 14, y:p.y + (Math.random() - 0.5)*18, vx:40, vy:-24, life:0, max:0.5, s:3, c:'#ffd77a' });
-    if (Math.abs(p.x - m.x) < 34*S.scale && Math.abs(p.y - m.y) < 40*S.scale) { S.penny = null; S.bigT = 8; S.mouth = 1; S.pop = 0.45; sfx.penny(); burst(m.x, m.y, '#f0a04a', 26);
+    if (Math.abs(p.x - m.x) < 34*S.scale && Math.abs(p.y - m.y) < 40*S.scale) { S.penny = null; if (S.bonus === 1) S.bonus = 2; S.bigT = 8; S.mouth = 1; S.pop = 0.45; sfx.penny(); burst(m.x, m.y, '#f0a04a', 26);
       S.parts.push({ k:'ring', x:m.x, y:m.y, vx:0, vy:0, life:0, max:0.6, s:72, c:'#ffd77a' });
       var tl = targetLane(), ls = shuffle(S.wave.length ? clearLanes(tl) : HAZ_LANES.slice());
       /* snack fish swim in under their own power, timed to reach the mouth while the fish is
@@ -903,7 +919,7 @@ function update(dt){
       for (var k=0;k<3 && k<ls.length;k++){ var sx2 = W + 60 + k*120 + Math.random()*60;
         S.snacks.push({ x:sx2, lane:ls[k], y:0, bob:Math.random()*6, vx:Math.max(W*0.12, (sx2 - aim)/T[k]),
         col:k === 1 ? { base:'#a0673f', light:'#d19a6a', dark:'#6e4426', fin:'#6e4426' } : { base:'#e05a4e', light:'#ff9a8a', dark:'#a8382e', fin:'#a8382e' } }); } }
-    else if (p.x < -100) S.penny = null; }
+    else if (p.x < -100) { S.penny = null; if (S.bonus === 1) endBonus(); } }
   for (i=S.snacks.length - 1;i>=0;i--){ var sn = S.snacks[i]; sn.x -= (sn.vx || sp*1.05)*dt;
     if (sn.laneT !== undefined) { sn.lane += (sn.laneT - sn.lane)*Math.min(1, dt*2.2); if (Math.abs(sn.laneT - sn.lane) < 0.004) { sn.lane = sn.laneT; delete sn.laneT; } }
     if (S.bigT > 0 && Math.abs(sn.x - m.x) < 320) {
@@ -916,6 +932,11 @@ function update(dt){
     sn.y = laneY(sn.lane);
     if (S.bigT > 0 && Math.abs(sn.x - m.x) < 52 && Math.abs(sn.y - m.y) < 56) { S.snacks.splice(i, 1); S.eaten++; S.mouth = 1; S.pop = 0.4; S.eatPop = 0.4; sfx.chomp(); burst(m.x, m.y, '#ffd0c0', 10); }
     else if (sn.x < -120) S.snacks.splice(i, 1); }
+  if (S.bonus > 0) {
+    S.bonusT += dt;
+    if (S.bonus === 2 && S.snacks.length === 0) endBonus();
+    else if (S.bonusT > 18) endBonus();                /* net: the reading always comes back */
+  }
   if (!REDUCED && Math.random() < dt*4) S.parts.push({ k:'ring', x:fishX() - 40*S.scale, y:fishY() + (Math.random() - 0.5)*20, vx:-60, vy:-30, life:0, max:0.7, s:5, c:'rgba(255,255,255,.7)' });
 }
 function frame(t){
@@ -997,7 +1018,7 @@ function bindUI(){
 layout(); buildDecks(); bindUI(); loadSave();
 requestAnimationFrame(frame);
 window.__reef = { reefClips:reefClips, partClips:partClips, S:S, SAVE:SAVE, DECKS:DECKS, SOUND_DEFAULT:SOUND_DEFAULT, parts:parts, reinforce:reinforce, soundLine:soundLine, place:place, handleCatch:handleCatch,
-  startDeck:startDeck, toMenu:toMenu, laneY:laneY, fishY:fishY, tier:tier, CLEAR:CLEAR, spawnWave:spawnWave, mouth:mouth, fishX:fishX, meterGeom:meterGeom, buildSoundPanel:buildSoundPanel, flushSave:flushSave, lastError:function(){ return lastErr; },
+  startDeck:startDeck, toMenu:toMenu, laneY:laneY, fishY:fishY, tier:tier, CLEAR:CLEAR, spawnWave:spawnWave, mouth:mouth, fishX:fishX, meterGeom:meterGeom, startBonus:startBonus, endBonus:endBonus, buildSoundPanel:buildSoundPanel, flushSave:flushSave, lastError:function(){ return lastErr; },
   playTop:playTop, playBot:playBot };
 })();
 </script>
