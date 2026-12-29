@@ -71,17 +71,20 @@ button:focus-visible{outline:4px solid var(--gold);outline-offset:3px}
 .slot.ghost::after{content:attr(data-g);color:rgba(13,43,69,.22)}
 .tile2{min-width:66px;height:74px;border:0;border-radius:14px;background:#fff;font-size:44px;font-weight:700;line-height:1;padding:0 10px 6px;box-shadow:0 6px 0 #c5d3e0,0 0 0 3px #dde7f0 inset}
 .tile2.used{visibility:hidden}
+.act.wait,.tray.wait{visibility:hidden;pointer-events:none}
 .tile2.snd{opacity:.55}.tile2.snd.lit{opacity:1;background:#37b38a;color:#fff;box-shadow:0 6px 0 #1c7a5c}
 .tray.row{flex-wrap:nowrap;transition:gap .35s}.tray.row.join{gap:0}.tray.row.join .tile2{border-radius:0}.tray.row.join .tile2:first-child{border-radius:14px 0 0 14px}.tray.row.join .tile2:last-child{border-radius:0 14px 14px 0}
-.slot.swap{animation:pop-in .4s cubic-bezier(.3,1.5,.5,1)}.slot.aim{box-shadow:0 0 0 5px var(--gold)}
+.slot.swap{animation:pop-in .4s cubic-bezier(.3,1.5,.5,1)}.slot.aim{box-shadow:0 0 0 5px var(--gold);animation:glow .9s ease-in-out infinite}
+button.slot{font-family:inherit;cursor:pointer}.slot.hole{background:#fff8dc;border:4px dashed #c98a00;color:#c98a00}.slot.stay{opacity:.55}
+.hint2{font-weight:800;font-size:17px;color:#5b6b7c;text-align:center;min-height:22px}
 .choices.emo{grid-template-columns:repeat(3,1fr)}.choices.emo .choice{font-size:54px;min-height:88px;box-shadow:0 6px 0 #c5d3e0,0 0 0 4px var(--gold) inset}
-.sent{font-family:var(--read);font-weight:700;font-size:36px;line-height:1.3;text-align:center;color:var(--ink)}.sent span{padding:0 4px;border-radius:8px}.sent span.on{background:var(--gold)}
+.sent{font-family:var(--read);font-weight:700;font-size:36px;line-height:1.3;text-align:center;color:var(--ink);padding:6px 0 10px;margin-bottom:30px;border-bottom:3px dashed #d5dfe8}.sent span{padding:0 4px;border-radius:8px}.sent span.on{background:var(--gold)}
 .choices.pics{grid-template-columns:repeat(3,1fr)}.choices.pics .choice{padding:5px;min-height:0;box-shadow:0 6px 0 #c5d3e0,0 0 0 4px var(--gold) inset}
 .choices.pics canvas{display:block;width:100%;height:auto;border-radius:12px;pointer-events:none}
 #tab.side .choices.pics{grid-template-columns:1fr;justify-items:center}#tab.side .choices.pics .choice{width:min(100%,27vh)}
 #tab.side.wide{width:min(520px,48%)}
 @media (max-width:620px){.sent{font-size:28px}.choices.emo .choice{font-size:44px;min-height:72px}}
-@media (max-height:520px){.sent{font-size:25px;line-height:1.15}#tab.side.wide{width:min(540px,60%)}#tab.side .choices.pics{grid-template-columns:repeat(3,1fr)}#tab.side .choices.pics .choice{width:100%}.choices.emo .choice{font-size:40px;min-height:60px}}
+@media (max-height:520px){.sent{font-size:25px;line-height:1.15;padding:2px 0 6px;margin-bottom:18px}#tab.side.wide{width:min(540px,60%)}#tab.side .choices.pics{grid-template-columns:repeat(3,1fr)}#tab.side .choices.pics .choice{width:100%}.choices.emo .choice{font-size:40px;min-height:60px}}
 .tile2.glow{animation:glow .9s ease-in-out infinite;box-shadow:0 0 0 6px var(--gold),0 6px 0 #c5d3e0}
 #lcue{position:absolute;right:12px;top:76px;width:min(170px,32vh);background:rgba(255,253,245,.97);border:4px solid var(--ink);border-radius:22px;padding:8px 12px 2px;box-shadow:0 8px 0 rgba(6,30,60,.25);pointer-events:none}
 #lcue.side{right:calc(min(420px,40%) + 30px);top:50%;transform:translateY(-50%)}
@@ -1063,7 +1066,7 @@ function mStep(theme, mode, step, t, calm, crystal){
 }
 function musicWant(){                         /* 0 = silent, 1 = full. The question card being on screen always means silent. */
   if (!P || S.scene === 'title' || muted || SAVE.music === false || document.hidden || !$('parent').hidden) return 0;
-  if (S.scene === 'lever') { if (!(SC.co && SC.co.open)) return 0; }
+  if (S.scene === 'lever') { }                 /* the Pull button is not a question, so the music stays */
   else if ($('tab').hidden || !$('tab').classList.contains('away')) return 0;
   return (speaking ? 0.3 : 1)*(P.calm || REDUCED ? 0.6 : 1);
 }
@@ -1719,6 +1722,7 @@ function drawWordCogs(g){
   var R = SC.rl; if (!R || S.scene !== 'lift' && S.scene !== 'lift2') return; var n = R.toks.length, t = S.time, jk = R.join ? clamp((t - R.join)/0.35, 0, 1) : 0, gap = 92 - 18*jk, i, x, y, on;
   for (i=0;i<n;i++){ x = R.x + 250 + (i - (n - 1)/2)*gap; y = R.y - 250 - (i - (n - 1)/2)*gap*0.36*(1 - jk); on = i < R.lit;
     var pop = R.swap === i ? 1 + 0.25*Math.max(0, 1 - (t - R.swapT)/0.4) : 1; g.save(); g.translate(x, y); g.scale(pop, pop);
+    if (R.hole === i) { g.fillStyle = '#fff8dc'; rr(g, -38, -34, 76, 68, 16); g.fill(); g.strokeStyle = PAL.gold; g.lineWidth = 5; g.setLineDash([9, 7]); g.stroke(); g.setLineDash([]); label(g, '?', 0, -3, 40, PAL.goldDk, DISP); g.restore(); continue; }
     g.fillStyle = on ? (R.swap === i ? PAL.gold : '#37b38a') : 'rgba(255,255,255,.8)'; rr(g, -38, -34, 76, 68, 16); g.fill(); g.strokeStyle = on ? (R.swap === i ? PAL.goldDk : '#1c7a5c') : PAL.ink; g.lineWidth = 4; if (!on) g.setLineDash([8, 8]); g.stroke(); g.setLineDash([]);
     if (on) label(g, R.toks[i], 0, -3, R.toks[i].length > 1 ? 36 : 44, R.swap === i ? PAL.ink : '#fff', READ); g.restore(); }
   if (jk >= 1) { x = R.x + 250; y = R.y - 250; g.strokeStyle = PAL.gold; g.lineWidth = 6; rr(g, x - n*37 - 8, y - 42, n*74 + 16, 84, 20); g.stroke(); }
@@ -1848,8 +1852,8 @@ function hopsBegin(slots){
 function hopStage(cur, Hh, lead, check){
   clearBody(); cur.stage = 'build'; Hh.hops = 0;
   var row = el('div', 'rowb'), done = mkBtn('act go', '\u2713 Done', function(){ if (!cur.unlocked || cur.stage !== 'build' || !Hh.hops) return; cur.stage = 'check'; lockBody(); check(Hh.hops); });
-  done.id = 'hopdone'; done.hidden = true;
-  row.appendChild(mkBtn('act', '\u25BC Hop', function(){ if (!cur.unlocked || cur.stage !== 'build' || Hh.hops >= Hh.slots) return; Hh.hops++; boatTo(Hh.base + Hh.hops*HOPR, 0.3, null, 'hop'); sfx.set(Hh.hops - 1); done.hidden = false; }));
+  done.id = 'hopdone'; done.classList.add('wait');
+  row.appendChild(mkBtn('act', '\u25BC Hop', function(){ if (!cur.unlocked || cur.stage !== 'build' || Hh.hops >= Hh.slots) return; Hh.hops++; boatTo(Hh.base + Hh.hops*HOPR, 0.3, null, 'hop'); sfx.set(Hh.hops - 1); done.classList.remove('wait'); }));
   row.appendChild(done); elBody.appendChild(row); lockBody();
   sayThen(lead, function(){ later(function(){ unlockBody(cur); }, 400); }, { rate:0.9 }, 10000);
 }
@@ -1921,24 +1925,33 @@ var PRESENT = {
     elBody.appendChild(row);
     boatTo(td, Math.abs(td - B.d) > 5 ? clamp(Math.abs(td - B.d)/420, 0.9, 2.4) : 0, function(){ sayThen('Tap each sound. ' + ask, function(){ later(function(){ unlockBody(cur); }, 400); }, null, 9000); }, 'chain');
   },
-  /* Sound Swap: the word on the chain changes by one sound. He picks the letter that makes the new word. */
+  /* Sound Swap, two steps: first he taps the sound that changes, then he picks the sound that takes its place. */
   swap: function(cur, it){
     var j = ST.n - 1, seg = SEGS[ST.seg || 4], fr = ST.fr || [0.4], td = seg.d0 + seg.L*Math.min(0.72, fr[Math.min(j, fr.length - 1)] + Math.max(0, j - fr.length + 1)*0.12), tp = posAt(td), sl = [], tl = [], miss = 0;
-    var R = SC.rl = { x:tp.x, y:tp.y, toks:it.old.slice(), lit:3, join:1, swap:-1, swapT:0 }; SC.lift = null;
-    setFR({ cx:tp.x + 400, cy:tp.y - 180, w:1020, h:620 }); setEq(''); $('pic').textContent = ''; lockBody(); showTab(); cur.stage = 'rep'; cur.tokens = [it.ans]; cur.fill = 0;
-    var line = 'Change ' + it.from + ' to ' + it.to + '.'; cur.prompt = function(cb){ sayThen(line, cb || nop, { rate:0.9 }, 7000); };
-    var slots = el('div', 'slots'), tray = el('div', 'tray');
-    it.old.forEach(function(tk){ var s = el('div', 'slot full'); s.textContent = tk; slots.appendChild(s); sl.push(s); });
+    var R = SC.rl = { x:tp.x, y:tp.y, toks:it.old.slice(), lit:3, join:1, swap:-1, swapT:0, hole:-1 }; SC.lift = null;
+    setFR({ cx:tp.x + 400, cy:tp.y - 180, w:1020, h:620 }); setEq(''); $('pic').textContent = ''; lockBody(); showTab(); cur.stage = 'spot'; cur.tokens = [it.ans]; cur.fill = 0;
+    var line = 'Change ' + it.from + ' to ' + it.to + '.', askA = 'Which sound changes?', askB = 'Now pick the new sound.';
+    cur.prompt = function(cb){ sayThen(line + ' ' + (cur.stage === 'spot' ? askA : askB), cb || nop, { rate:0.9 }, 9000); };
+    var slots = el('div', 'slots'), tray = el('div', 'tray'), hint = el('div', 'hint2'); tray.classList.add('wait');          /* the letters hold their place from the start, so nothing jumps when they appear */
+    function modelLine(extra){ return it.from + '. ' + it.to + '. ' + (extra || '') + 'Tap the glowing one.'; }
+    function stepB(){ cur.stage = 'rep'; miss = 0; tray.classList.remove('wait'); hint.textContent = '';
+      sayThen(askB, function(){ later(function(){ unlockBody(cur); }, 300); }, null, 6000); }
+    it.old.forEach(function(tk, i){ var b = mkBtn('slot full', tk, function(){ if (!cur.unlocked || cur.stage !== 'spot') return; var k;
+        if (i === it.i) { lockBody(); sfx.right(); for (k=0;k<sl.length;k++) { sl[k].classList.remove('aim'); if (k !== i) sl[k].classList.add('stay'); } b.className = 'slot hole'; b.textContent = '?'; R.hole = i; R.swapT = S.time; stepB(); return; }
+        miss++; cur.miss++; cur.first = false; sfx.hop(); wobble(b); lockBody();
+        if (miss >= 2) { cur.modeled = true; sl[it.i].classList.add('aim'); sayThen(modelLine(), function(){ unlockBody(cur); }, { rate:0.85 }, 9000); }
+        else sayThen('Try again. ' + it.from + '. ' + it.to + '.', function(){ later(function(){ unlockBody(cur); }, 300); }, { rate:0.85 }, 8000); });
+      b.setAttribute('data-i', i); slots.appendChild(b); sl.push(b); });
     it.tiles.forEach(function(tk){ var b = mkBtn('tile2', tk, function(){ if (!cur.unlocked || cur.stage !== 'rep' || cur.fill) return; var k;
-        if (tk === it.ans) { cur.fill = 1; lockBody(); hideCue(); for (k=0;k<tl.length;k++) tl[k].classList.remove('glow'); sl[it.i].textContent = tk; sl[it.i].className = 'slot full swap'; R.toks[it.i] = tk; R.swap = it.i; R.swapT = S.time;
-          sfx.clack(); boatTo(td + 120, 0.45, null, 'chain'); finishItem(cur, 'Yes! ' + it.to + '.', 800); return; }
+        if (tk === it.ans) { cur.fill = 1; lockBody(); hideCue(); for (k=0;k<tl.length;k++) tl[k].classList.remove('glow'); sl[it.i].textContent = tk; sl[it.i].className = 'slot full swap'; for (k=0;k<sl.length;k++) sl[k].classList.remove('stay');
+          R.toks[it.i] = tk; R.hole = -1; R.swap = it.i; R.swapT = S.time; sfx.clack(); boatTo(td + 120, 0.45, null, 'chain'); finishItem(cur, 'Yes! ' + it.to + '.', 800); return; }
         miss++; cur.miss++; cur.first = false; sfx.hop(); wobble(b); lockBody(); noteMix(cur, it.ans, tk);
-        if (miss >= 2) { cur.modeled = true; sl[it.i].classList.add('aim'); for (k=0;k<tl.length;k++) if (tl[k].getAttribute('data-g') === it.ans) tl[k].classList.add('glow');
-          var c = showCue(it.ans); sayThen(it.from + '. ' + it.to + '. ' + (c ? cueLine(it.ans) + ' ' : '') + 'Tap the glowing one.', function(){ unlockBody(cur); }, { rate:0.85 }, 9000); }
+        if (miss >= 2) { cur.modeled = true; for (k=0;k<tl.length;k++) if (tl[k].getAttribute('data-g') === it.ans) tl[k].classList.add('glow');
+          var c = showCue(it.ans); sayThen(modelLine(c ? cueLine(it.ans) + ' ' : ''), function(){ unlockBody(cur); }, { rate:0.85 }, 9000); }
         else sayThen('Try again. ' + line, function(){ later(function(){ unlockBody(cur); }, 300); }, { rate:0.9 }, 8000); });
       b.setAttribute('data-g', tk); tl.push(b); tray.appendChild(b); });
-    elBody.appendChild(slots); elBody.appendChild(tray);
-    boatTo(td, Math.abs(td - B.d) > 5 ? clamp(Math.abs(td - B.d)/420, 0.9, 2.4) : 0, function(){ sayThen(line, function(){ later(function(){ unlockBody(cur); }, 400); }, { rate:0.9 }, 9000); }, 'chain');
+    elBody.appendChild(slots); elBody.appendChild(hint); elBody.appendChild(tray);
+    boatTo(td, Math.abs(td - B.d) > 5 ? clamp(Math.abs(td - B.d)/420, 0.9, 2.4) : 0, function(){ sayThen(line + ' ' + askA, function(){ later(function(){ unlockBody(cur); }, 400); }, { rate:0.9 }, 11000); }, 'chain');
   },
   /* Sentence Tower: he reads the sentence himself, then picks the picture that matches. Each right answer fires the thrusters. */
   sent: function(cur, it){
@@ -2158,7 +2171,7 @@ var STOP = {
       return type === 'express' ? (Math.floor((T.cur - 1)/10) - T.r0 + ST.queue.length <= 4 && T.cur + 10*(ST.queue.length + 1) <= 99) : (N - T.cur >= ST.queue.length + 1); };
   },
   lever: function(){
-    $('pRow').hidden = true; SC.co = { t0:0, open:0 }; setFR({ cx:SHAFT_X + 300, cy:TOWER_TOP + 230, w:1150, h:760 });
+    $('pRow').hidden = true; SC.co = { t0:0, open:0 }; setFR({ cx:SHAFT_X + 245, cy:TOWER_TOP - 60, w:700, h:520 });          /* close on the boat, the lever and the whole door */
     var b = mkBtn('act', 'Pull!', function(){ if (SC.co.t0) return; SC.co.t0 = S.time; sfx.lever(); b.hidden = true;
       later(function(){ SC.co.open = S.time; sfx.garage(); sayThen('Up goes the door!', function(){ later(nextStep, Math.max(400, 1700 - (S.time - SC.co.open)*1000)); }, null, 4000); }, 450); });          /* the garage door rolls all the way up, then the boat rolls out */
     b.id = 'pull'; elBody.appendChild(b); showTab(); say('Pull the lever!');
@@ -2243,7 +2256,7 @@ function bindUI(){
     if (w.x > LAD_X - 20 && w.x < LAD_X + LAD_W + 20 && f >= 1 && f <= T.N) c.floorTap(f); } catch (e) { report(e); } });
   window.addEventListener('keydown', function(ev){ try { var k = ev.key, a;
     if (k >= '1' && k <= '4') { var bs = elBody.querySelectorAll('.choice'); if (bs[+k - 1]) bs[+k - 1].click(); }
-    else if (k === 'Enter' || k === ' ' || k === 'ArrowDown' || k === 'ArrowUp') { if (ev.target && ev.target.tagName === 'BUTTON') return; a = k === 'Enter' && $('hopdone') && !$('hopdone').hidden ? $('hopdone') : elBody.querySelector('.act'); if (a && !a.hidden) a.click(); else $('ear').click(); ev.preventDefault(); } } catch (e) { report(e); } });
+    else if (k === 'Enter' || k === ' ' || k === 'ArrowDown' || k === 'ArrowUp') { if (ev.target && ev.target.tagName === 'BUTTON') return; a = k === 'Enter' && $('hopdone') && !$('hopdone').classList.contains('wait') ? $('hopdone') : elBody.querySelector('.act'); if (a && !a.hidden) a.click(); else $('ear').click(); ev.preventDefault(); } } catch (e) { report(e); } });
   var rz = null; window.addEventListener('resize', function(){ clearTimeout(rz); rz = setTimeout(function(){ try { layout(); } catch (e) { report(e); } }, 80); });
 }
 
