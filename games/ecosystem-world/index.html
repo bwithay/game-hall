@@ -15,6 +15,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;}
 .hud>*{pointer-events:auto;}
 .chip{display:flex;align-items:center;gap:8px;background:rgba(10,30,18,0.55);backdrop-filter:blur(8px);border:2px solid rgba(255,255,255,0.18);border-radius:999px;padding:7px 14px;color:#fff;font-weight:800;font-size:17px;box-shadow:0 4px 14px rgba(0,0,0,0.25);}
 .chip .em{font-size:22px;}
+.chip.wob{animation:wig 0.55s infinite;}
 #starBox{flex:1;display:flex;align-items:center;gap:10px;max-width:420px;margin:0 auto;background:rgba(10,30,18,0.55);backdrop-filter:blur(8px);border:2px solid rgba(255,255,255,0.18);border-radius:999px;padding:7px 14px;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,0.25);}
 #starCt{font-weight:900;font-size:18px;white-space:nowrap;}
 .meter{flex:1;height:14px;border-radius:999px;background:rgba(255,255,255,0.15);overflow:hidden;}
@@ -126,6 +127,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;}
 <canvas id="world"></canvas>
 <div class="hud" id="hud" style="display:none;">
   <button class="chip" id="profChip"><span class="em" id="profEm">🦁</span><span id="profNm">Noah</span></button>
+  <button class="chip" id="balChip" title="Ecosystem balance"><span class="em" id="balEm">🌿</span></button>
   <div id="starBox"><span id="starCt">⭐ 0</span><div class="meter"><i id="meterFill"></i></div><span id="nextEm">🦋</span></div>
   <button class="iconBtn" id="freshBtn">🔄</button>
   <button class="iconBtn" id="muteBtn">🔊</button>
@@ -353,21 +355,33 @@ function mkChoices(ans,cap,rng){
  return shuffle(out,rng);
 }
 var CRITTERS=["🐰","🦊","🐝","🌸","🌿","🦋","🐸","🐤","🐞"];
+/* Distractors for a missing addend: the whole and the given part are the
+   classic mistakes, so they are always on the board, plus a near miss. */
+function mkMissChoices(ans,tot,h,rng){
+ var set=[ans];
+ [tot,h,ans+1,ans-1].forEach(function(v){
+  if(set.length<4&&v>=1&&v<=10&&set.indexOf(v)<0)set.push(v);});
+ for(var dd=2;set.length<4&&dd<10;dd++){
+  [ans+dd,ans-dd].forEach(function(v){
+   if(set.length<4&&v>=1&&v<=10&&set.indexOf(v)<0)set.push(v);});}
+ return shuffle(set,rng);
+}
 function genMath(mode,stars,rng){
  var t,cap;
  if(mode==="noah"){t=stars<6?1:2;cap=t===1?5:10;}
  else{t=stars<6?2:(stars<14?3:4);cap=t===2?10:(t===3?15:20);}
  var em=CRITTERS[Math.floor(rng()*CRITTERS.length)];
  var types=["add","sub"];
- if(mode==="noah"){types.push("subitize","compare");if(t>=2)types.push("missing");}
+ if(mode==="noah"){types.push("compare");if(t>=2)types.push("missing");}
  else{types.push("compare","missing");}
  var ty=types[Math.floor(rng()*types.length)];
- if(ty==="subitize"){var n=ri(rng,1,5);
-   return {kind:"subitize",em:em,answer:n,choices:mkChoices(n,Math.max(6,cap),rng)};}
  if(ty==="compare"){var a=ri(rng,1,cap),b=ri(rng,1,cap);while(b===a)b=ri(rng,1,cap);
    return {kind:"compare",em:em,a:a,b:b,answer:Math.max(a,b)};}
- if(ty==="missing"){var tot=ri(rng,3,Math.min(10,cap)),h=ri(rng,1,tot-1);
-   return {kind:"frame",mode:"make",em:em,pre:h,need:tot,target:tot,answer:tot-h,choices:mkChoices(tot-h,10,rng),
+ if(ty==="missing"){
+   /* Number bonds. Half the time the whole is 10, the kissing numbers, once the cap allows. */
+   var tot=(cap>=10&&rng()<0.5)?10:ri(rng,3,Math.min(10,cap)),h=ri(rng,1,tot-1);
+   return {kind:"frame",mode:"make",em:em,pre:h,need:tot,target:tot,answer:tot-h,
+    choices:mkMissChoices(tot-h,tot,h,rng),
     say:h+" plus how many makes "+tot+"? Fill the frame up to the gold line!",ask:"How many did you add?"};}
  if(ty==="add"){var r=Math.floor(cap/2),x=ri(rng,1,r),y=ri(rng,1,Math.min(r,cap-x)),sm=x+y;
    if(sm<=10)return {kind:"frame",mode:"add",em:em,pre:x,addN:y,target:sm,answer:sm,choices:mkChoices(sm,10,rng),
@@ -442,7 +456,13 @@ var ECO_L={
  "Way to go!":"eco/l/28",
  "A surprise friend joined your world!":"eco/l/29",
  "Start a fresh field? Your stars are safe!":"eco/l/30",
- "A fresh new field! Let's grow it again!":"eco/l/31"
+ "A fresh new field! Let's grow it again!":"eco/l/31",
+ "Uh oh! The meadow is getting wobbly!":"eco/l/43",
+ "The meadow got too wobbly! It needs a little rest.":"eco/l/44",
+ "We need more plants! Tap a square!":"eco/l/45",
+ "Too many nibblers! Plant more plants!":"eco/l/46",
+ "The hunters are hungry! They need friends to chase!":"eco/l/47",
+ "The bees need more flowers!":"eco/l/48"
 };
 var PK={find:"eco/p/01",build:"eco/p/02",bigger:"eco/p/03",or:"eco/p/04",plus:"eco/p/05",
  takeaway:"eco/p/06",is:"eco/p/07",makes:"eco/p/08",plusmakes:"eco/p/09",put:"eco/p/10",
@@ -652,8 +672,85 @@ function mkClouds(){var c=[];for(var i=0;i<4;i++)c.push({x:Math.random()*innerWi
 function tileKey(c,r){return c+"_"+r;}
 function addPlant(c,r,stage,special){S.world.tiles[tileKey(c,r)]={type:special||"plant",stage:stage||0,age:0,pop:1};}
 function addPoop(c,r){S.world.tiles[tileKey(c,r)]={type:"poop",stage:0,age:0,pop:1};}
-var FOODT={fox:50,rabbit:45,deer:60,bee:50,butterfly:50,frog:55};
+var FOODT={fox:34,rabbit:30,deer:42,bee:32,butterfly:32,frog:38};
 function feed(m){if(FOODT[m.type])m.food=FOODT[m.type];}
+/* ---- Ecosystem balance. A gentle meter: balanced worlds thrive and earn a
+   surprise; a world out of balance too long wilts and rests (stars are safe). ---- */
+var BAL={B:60,t:0,fail:null,grace:60,crashT:0,thriveT:0,warned:false,crashing:false};
+function balReset(){BAL.B=60;BAL.t=0;BAL.fail=null;BAL.grace=60;BAL.crashT=0;BAL.thriveT=0;BAL.warned=false;BAL.crashing=false;}
+function balCounts(){
+ var P=0,B2=0,rb=0,dr=0,po=0,fx=0,fg=0;
+ for(var k in S.world.tiles){var t=S.world.tiles[k];
+  if(t.type==="plant"){if(t.stage>=1)P++;if(t.stage>=2)B2++;}
+  if(t.type==="sunflower"){P++;B2++;}}
+ S.world.movers.forEach(function(m){
+  if(m.type==="rabbit")rb++;else if(m.type==="deer")dr++;
+  else if(m.type==="bee"||m.type==="butterfly")po++;
+  else if(m.type==="fox")fx++;else if(m.type==="frog")fg++;});
+ return {P:P,B2:B2,rb:rb,dr:dr,po:po,fx:fx,fg:fg};
+}
+function balFail(c){
+ if(c.P<3)return "plants";
+ if(c.rb+c.dr>Math.max(2,Math.ceil(c.P/2)))return "nibblers";
+ if(c.fx>c.rb||c.fg>c.po)return "hunters";
+ if(c.po>0&&c.B2<1)return "flowers";
+ return null;
+}
+var BAL_HINT={plants:{em:"🌱",line:"We need more plants! Tap a square!"},
+ nibblers:{em:"🐰",line:"Too many nibblers! Plant more plants!"},
+ hunters:{em:"🦊",line:"The hunters are hungry! They need friends to chase!"},
+ flowers:{em:"🌸",line:"The bees need more flowers!"}};
+function balEval(step){
+ if(!S.world||BAL.crashing)return;
+ if($("sheet").classList.contains("open"))return;
+ var c=balCounts();
+ BAL.fail=balFail(c);
+ BAL.grace=Math.max(0,BAL.grace-step);
+ if(!BAL.fail)BAL.B=Math.min(100,BAL.B+step*4);
+ else BAL.B=Math.max(0,BAL.B-step*(BAL.grace>0?0.8:2));
+ var be=$("balEm");
+ if(be){var face=BAL.B>=80?"🌳":(BAL.B>=30?"🌿":"🥀");
+  if(be.textContent!==face)be.textContent=face;
+  $("balChip").classList.toggle("wob",BAL.B<30);}
+ if(BAL.B<30&&!BAL.warned){BAL.warned=true;
+  sayNow("Uh oh! The meadow is getting wobbly!");
+  if(BAL.fail)burst(innerWidth/2,110,BAL_HINT[BAL.fail].em,4);}
+ if(BAL.B>55)BAL.warned=false;
+ if(BAL.B>=80){BAL.thriveT+=step;
+  if(BAL.thriveT>=75){BAL.thriveT=0;thriveGift();}}
+ else if(BAL.B<60)BAL.thriveT=0;
+ if(BAL.B<=0&&BAL.fail){BAL.crashT+=step;if(BAL.crashT>=12)balCrash();}
+ else BAL.crashT=0;
+}
+function thriveGift(){
+ var crit=S.unlocked.filter(function(u){return EMO[u];});
+ if(crit.length){var t=crit[Math.floor(Math.random()*crit.length)];
+  var p=randPt();addMover(t,p.x,p.y);burst(p.x,p.y,"🎁",6);
+  say("A surprise friend joined your world!");}
+ else{var spot=null;
+  for(var i=0;i<30&&!spot;i++){var cc=Math.floor(Math.random()*W.cols),rr=Math.floor(Math.random()*W.rows);
+   if(!S.world.tiles[tileKey(cc,rr)])spot={c:cc,r:rr};}
+  if(spot&&tileBudgetOpen()){addPlant(spot.c,spot.r,3);
+   burst(W.ox+(spot.c+0.5)*W.cell,W.oy+(spot.r+0.5)*W.cell,"🎁",6);sfx("fanfare");}}
+}
+function balCrash(){
+ if($("sheet").classList.contains("open")||$("parent").style.display==="flex"||
+    $("unlockCard").style.display==="flex"||$("confirmCard").style.display==="flex"){BAL.crashT=10;return;}
+ BAL.crashing=true;BAL.crashT=0;
+ sayNow("The meadow got too wobbly! It needs a little rest.");
+ toast("🥀 The meadow needs a rest!");
+ var n=0;
+ for(var k in S.world.tiles){var p=k.split("_");
+  if(n++<12)burst(W.ox+(+p[0]+0.5)*W.cell,W.oy+(+p[1]+0.4)*W.cell,"🥀",2);}
+ sfx("soft");
+ setTimeout(balCrashFinish,3000);
+}
+function balCrashFinish(){
+ if(!S.world){BAL.crashing=false;return;}
+ S.world=newWorld();starterWorld();balReset();saveProfile();
+ toast("A fresh new field!");
+ sayNow("A fresh new field! Let's grow it again!");
+}
 function addMover(type,x,y){
  var sp={bee:55,butterfly:48,rabbit:42,fox:60,frog:30,hedgehog:22,deer:26,mouse:38,snake:20,eagle:70}[type]||30;
  S.world.movers.push({type:type,x:x,y:y,tx:x,ty:y,vx:0,vy:0,sp:sp,ph:Math.random()*6,state:"wander",cool:0,scale:0.1,flee:0,food:FOODT[type]||0});
@@ -676,7 +773,7 @@ function stepSim(dt){
  for(var k in w.tiles){var t=w.tiles[k];
   t.age+=dt;if(t.pop<1)t.pop=Math.min(1,t.pop+dt*4);
   if(t.type==="plant"&&t.stage<3){
-   var need=t.fert?4:7;
+   var need=(t.fert?4:7)*(BAL.B>=80?0.75:1);
    if(t.age>need){t.age=0;t.stage++;t.pop=0.3;if(t.stage===3){var p=k.split("_");burst(W.ox+(+p[0]+0.5)*W.cell,W.oy+(+p[1]+0.3)*W.cell,"✨",4);}}
   }
   if(t.fert&&w.parts.length<40&&Math.random()<dt*0.35){var pf=k.split("_");
@@ -702,7 +799,7 @@ function stepSim(dt){
   m.ph+=dt*3;m.cool-=dt;
   if(m.food>0){m.food-=dt;
    if(m.food<=0){burst(m.x,m.y,"💨",6);sfx("soft");w.movers.splice(i,1);saveProfile();continue;}
-   if(m.food<12&&w.parts.length<40&&Math.random()<dt*0.7)burst(m.x,m.y-W.cell*0.45,"🍽️",1);
+   if(m.food<9&&w.parts.length<40&&Math.random()<dt*0.7)burst(m.x,m.y-W.cell*0.45,"🍽️",1);
   }
   if(m.scale<1)m.scale=Math.min(1,m.scale+dt*3);
   if(m.flee>0){m.flee-=dt;m.x+=m.vx*dt*3;m.y+=m.vy*dt*3;
@@ -721,6 +818,8 @@ function stepSim(dt){
   m.y=Math.max(W.oy-10,Math.min(W.oy+W.rows*W.cell,m.y));
   act(m,dt,i);
  }
+ BAL.t+=dt;
+ while(BAL.t>=0.5){BAL.t-=0.5;balEval(0.5);}
  for(var pi=w.parts.length-1;pi>=0;pi--){var pp=w.parts[pi];pp.t+=dt;
   pp.x+=pp.vx*dt;pp.y+=pp.vy*dt;pp.vy+=260*dt;
   if(pp.t>pp.life)w.parts.splice(pi,1);}
@@ -735,7 +834,7 @@ function pickTarget(m){
  m.cool=1+Math.random()*2;
  if(m.type==="bee"||m.type==="butterfly"){
   var f=nearestTile(m.x,m.y,function(t){return t.type==="plant"&&t.stage>=2||t.type==="sunflower";});
-  if(f&&Math.random()<0.8){m.tx=f.x+(Math.random()-0.5)*10;m.ty=f.y-8;}
+  if(f&&(m.food<10||Math.random()<0.8)){m.tx=f.x+(Math.random()-0.5)*10;m.ty=f.y-8;}
   else{var r=randPt();m.tx=r.x;m.ty=r.y;}
  }else if(m.type==="rabbit"||m.type==="deer"){
   var ths=m.type==="rabbit"?[3,2,1,0]:[3,2];
@@ -744,7 +843,7 @@ function pickTarget(m){
    (function(mn){f2=nearestTile(m.x,m.y,function(t){return t.type==="plant"&&t.stage>=mn;});})(ths[th]);
   }
   if(f2&&snakeNear(f2.x,f2.y))f2=null;
-  if(f2&&f2.d<W.cell*7){m.tx=f2.x;m.ty=f2.y;m.goal=f2.k;}
+  if(f2&&(f2.d<W.cell*7||m.food<10)){m.tx=f2.x;m.ty=f2.y;m.goal=f2.k;}
   else{var r2=randPt();m.tx=r2.x;m.ty=r2.y;m.goal=null;}
  }else if(m.type==="fox"){
   var best=null,bd=1e9;
@@ -754,7 +853,7 @@ function pickTarget(m){
    if(o.type!=="rabbit"||o.flee>0)continue;
    var d=(o.x-m.x)*(o.x-m.x)+(o.y-m.y)*(o.y-m.y);
    if(d<bd){bd=d;best=o;}}
-  if(best&&bd<Math.pow(W.cell*8,2)){m.tx=best.x;m.ty=best.y;m.hunt=true;}
+  if(best&&bd<Math.pow(W.cell*(m.food<10?13:8),2)){m.tx=best.x;m.ty=best.y;m.hunt=true;}
   else{var r3=randPt();m.tx=r3.x;m.ty=r3.y;m.hunt=false;}
  }else if(m.type==="frog"){
   var bi=null,bdF=1e9;
@@ -762,7 +861,7 @@ function pickTarget(m){
    if(oF.type!=="bee"&&oF.type!=="butterfly")continue;
    var dF=(oF.x-m.x)*(oF.x-m.x)+(oF.y-m.y)*(oF.y-m.y);
    if(dF<bdF){bdF=dF;bi=oF;}}
-  if(bi&&bdF<Math.pow(W.cell*6,2)){m.tx=bi.x;m.ty=bi.y;m.cool=0.7;}
+  if(bi&&bdF<Math.pow(W.cell*(m.food<10?10:6),2)){m.tx=bi.x;m.ty=bi.y;m.cool=0.7;}
   else{var rF=randPt();m.tx=rF.x;m.ty=rF.y;}
  }else if(m.type==="mouse"){
   var r4=randPt();m.tx=r4.x;m.ty=r4.y;
@@ -781,6 +880,17 @@ function act(m,dt,idx){
     else delete S.world.tiles[m.goal];
     burst(m.x,m.y-10,"🍃",3);burst(m.x,m.y-24,"😋",1);
     sfx("pop");feed(m);m.goal=null;m.cool=m.type==="rabbit"?3:4;saveProfile();}}
+ }
+ if(m.type==="rabbit"){
+  if(m.breed>0)m.breed-=dt;
+  else if(m.food>FOODT.rabbit*0.55&&Math.random()<dt*0.4){
+   var rcN=0,pcN=0,mate=null;
+   S.world.movers.forEach(function(o){if(o.type==="rabbit"){rcN++;
+    if(o!==m&&!(o.breed>0)&&Math.abs(o.x-m.x)<W.cell*4&&Math.abs(o.y-m.y)<W.cell*4)mate=o;}});
+   for(var pk in S.world.tiles){var ptl=S.world.tiles[pk];if(ptl.type==="plant"&&ptl.stage>=1)pcN++;}
+   if(mate&&rcN<5&&pcN>=4){addMover("rabbit",m.x,m.y);
+    m.breed=30;mate.breed=30;burst(m.x,m.y-16,"💕",3);sfx("pop");saveProfile();}
+  }
  }
  if((m.type==="bee"||m.type==="butterfly")&&m.cool<=0.3){
   var fb=nearestTile(m.x,m.y,function(t){return (t.type==="plant"&&t.stage>=2)||t.type==="sunflower";});
@@ -1036,7 +1146,6 @@ function renderChallenge(sh,ch){
 /* ---- math renderers ---- */
 function renderMath(sh,c){
  if(c.kind==="frame")return renderFrame(sh,c);
- if(c.kind==="subitize")return renderSubitize(sh,c);
  if(c.kind==="compare")return renderCompare(sh,c);
  return renderRows(sh,c);
 }
@@ -1093,24 +1202,6 @@ function modelAnswer(sh,grid,answer,fmt){
  });
  sayNow("Here it is! Tap the glowing one. "+(fmt?fmt(answer):answer));
 }
-function renderSubitize(sh,c){
- var q=document.createElement("div");q.className="qText";q.textContent="How many do you see?";sh.appendChild(q);
- var holder=document.createElement("div");holder.style.cssText="min-height:80px;display:flex;align-items:center;justify-content:center;margin-bottom:12px;";
- var tv=[];for(var i=0;i<c.answer;i++)tv.push(i+1);
- var dg=dotGrid(c.answer,c.em,null,tv);
- var eye=document.createElement("div");eye.style.cssText="font-size:40px;display:none;";eye.textContent="👀";
- holder.appendChild(dg);holder.appendChild(eye);sh.appendChild(holder);
- sayNow("How many do you see? Look fast!");
- var revealed=false;
- setTimeout(function(){if(!revealed){dg.style.display="none";eye.style.display="block";}},1400);
- function model(cb){
-  revealed=true;dg.style.display="grid";eye.style.display="none";
-  sayNow("Let's count together!",function(){
-   chainCount([].slice.call(dg.children),tv,0,cb);},0.95);
- }
- choiceGrid(sh,c.choices,c.answer,null,model);
- armChoices(sh,1500);
-}
 function renderCompare(sh,c){
  var q=document.createElement("div");q.className="qText";q.textContent="Which number is bigger?";sh.appendChild(q);
  var row=document.createElement("div");row.className="dotRows";
@@ -1139,7 +1230,7 @@ function renderCompare(sh,c){
 }
 function renderRows(sh,c){
  var q=document.createElement("div");q.className="qText";
- q.textContent=c.op==="add"?(c.a+" "+c.em+" + "+c.b+" "+c.em+" ="):(c.a+" "+c.em+" − "+c.b+" "+c.em+" =");
+ q.textContent=c.op==="add"?(c.a+" + "+c.b+" ="):(c.a+" − "+c.b+" =");
  sh.appendChild(q);
  var row=document.createElement("div");row.className="dotRows";
  var dg,tv=[],numEl=null;
@@ -1178,8 +1269,8 @@ function renderRows(sh,c){
    never announcing the total. Phase 2: the child produces the answer numeral,
    with tap to count help and a guided count model on misses. */
 function renderFrame(sh,c){
- var eqTxt=c.mode==="add"?(c.pre+" "+c.em+" + "+c.addN+" "+c.em+" = ?"):
-  (c.mode==="make"?(c.pre+" "+c.em+" + ? = "+c.need+" "+c.em):(c.pre+" "+c.em+" − "+c.remove+" "+c.em+" = ?"));
+ var eqTxt=c.mode==="add"?(c.pre+" + "+c.addN+" = ?"):
+  (c.mode==="make"?(c.pre+" + ? = "+c.need):(c.pre+" − "+c.remove+" = ?"));
  var q=document.createElement("div");q.className="qText";q.textContent=eqTxt;sh.appendChild(q);
  var sub=document.createElement("div");sub.className="qSub";
  sub.textContent=c.mode==="sub"?("Tap "+c.remove+(c.remove===1?" counter":" counters")+" to take them away"):
@@ -1299,6 +1390,7 @@ function renderFrame(sh,c){
    grid.appendChild(b);});
   tray.appendChild(grid);
   armChoices(tray,1100);
+  if(c.mode==="make")relevant().forEach(pulse);
   sayNow(c.ask);
  }
  status();
@@ -1435,7 +1527,7 @@ function renderBuild(sh,c){
  };
  $("pReset").onclick=function(){
   if(!confirm("Reset all of "+S.p.name+"'s stars, unlocks, and world?"))return;
-  S.stars=0;S.unlocked=[];S.correctCt=0;S.world=newWorld();starterWorld();
+  S.stars=0;S.unlocked=[];S.correctCt=0;S.world=newWorld();starterWorld();balReset();
   saveProfile();updHud();buildToolbar();$("parent").style.display="none";
  };
 })();
@@ -1447,9 +1539,16 @@ $("freshBtn").onclick=function(){
 $("cfNo").onclick=function(){$("confirmCard").style.display="none";};
 $("cfYes").onclick=function(){
  $("confirmCard").style.display="none";
- S.world=newWorld();starterWorld();saveProfile();
+ S.world=newWorld();starterWorld();balReset();saveProfile();
  confetti();sfx("fanfare");toast("A fresh new field!");
  sayNow("A fresh new field! Let's grow it again!");
+};
+$("balChip").onclick=function(){
+ if(!S.world)return;
+ var h=BAL.fail?BAL_HINT[BAL.fail]:null;
+ var r=$("balChip").getBoundingClientRect();
+ if(h){burst(r.left+20,r.top+44,h.em,5);sayNow(h.line);}
+ else{burst(r.left+20,r.top+44,"💚",5);sayNow("Way to go!");}
 };
 $("muteBtn").onclick=function(){
  S.muteMode=(S.muteMode+1)%3;
@@ -1487,6 +1586,7 @@ function startProfile(pid){
    data.tiles.forEach(function(t){S.world.tiles[t.k]={type:t.type,stage:t.stage,age:0,pop:1};});
    (data.movers||[]).forEach(function(m){if(EMO[m.type]){var p=randPt();addMover(m.type,p.x,p.y);}});
   }else starterWorld();
+  balReset();
   $("overlay").style.display="none";
   $("hud").style.display="flex";$("toolbar").style.display="flex";
   selTool="seed";buildToolbar();updHud();
