@@ -6,7 +6,6 @@
 <title>🌍 Ecosystem World</title>
 <meta name="robots" content="noindex,nofollow">
 <script src="../../shared/portal.js" data-home="../../" data-show-when="#overlay"></script>
-<script src="../../shared/voice.js" data-audio="../../audio/"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{width:100%;height:100%;overflow:hidden;background:#123d24;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation;}
@@ -66,7 +65,8 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;}
 .fCount{text-align:center;font-size:19px;font-weight:900;color:#fff;margin-bottom:6px;min-height:26px;}
 .dotRows{display:flex;gap:16px;align-items:center;justify-content:center;margin-bottom:12px;flex-wrap:wrap;}
 .dotGrid{display:grid;gap:4px;justify-items:center;}
-.dotGrid span{font-size:26px;line-height:32px;}
+.dotGrid span{font-size:26px;line-height:32px;display:inline-block;}
+.dotP{animation:cPulse 0.5s ease;}
 .dotGrid span.dim{opacity:0.25;filter:grayscale(1);}
 .bigNum{font-size:48px;font-weight:900;color:#4ade80;}
 .opSym{font-size:30px;font-weight:900;color:#fff;}
@@ -89,6 +89,14 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;}
 .pCard .nm{color:#fff;font-size:28px;font-weight:900;}
 .pCard .gr{color:#a7f3d0;font-size:14px;font-weight:800;}
 #unlockCard{position:absolute;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(6,20,12,0.6);}
+#confirmCard{position:absolute;inset:0;z-index:46;display:none;align-items:center;justify-content:center;background:rgba(6,20,12,0.6);}
+#confirmCard .inner{background:linear-gradient(135deg,#14532d,#166534);border:4px solid #fbbf24;border-radius:26px;padding:26px 30px;text-align:center;max-width:330px;animation:popIn 0.45s cubic-bezier(.34,1.56,.64,1);}
+#confirmCard .em{font-size:60px;}
+#confirmCard .nm{color:#fde68a;font-size:24px;font-weight:900;margin:6px 0 4px;}
+#confirmCard .ds{color:#d1fae5;font-size:15px;font-weight:700;}
+.row2c{display:flex;gap:10px;margin-top:16px;justify-content:center;flex-wrap:wrap;}
+#confirmCard .ok{background:#fbbf24;color:#78350f;font-size:16px;font-weight:900;padding:12px 22px;border-radius:999px;box-shadow:0 4px 0 #d97706;}
+#confirmCard .ok2{background:rgba(255,255,255,0.15);color:#fff;font-size:16px;font-weight:900;padding:12px 18px;border-radius:999px;border:2px solid rgba(255,255,255,0.3);}
 #unlockCard .inner{background:linear-gradient(135deg,#14532d,#166534);border:4px solid #4ade80;border-radius:26px;padding:30px 34px;text-align:center;max-width:320px;animation:popIn 0.45s cubic-bezier(.34,1.56,.64,1);}
 @keyframes popIn{from{transform:scale(0.4);opacity:0;}to{transform:scale(1);opacity:1;}}
 #unlockCard .em{font-size:78px;}
@@ -119,14 +127,15 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;}
 <div class="hud" id="hud" style="display:none;">
   <button class="chip" id="profChip"><span class="em" id="profEm">🦁</span><span id="profNm">Noah</span></button>
   <div id="starBox"><span id="starCt">⭐ 0</span><div class="meter"><i id="meterFill"></i></div><span id="nextEm">🦋</span></div>
+  <button class="iconBtn" id="freshBtn">🔄</button>
   <button class="iconBtn" id="muteBtn">🔊</button>
   <button class="iconBtn" id="gearBtn">⚙️<svg id="gearRing" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" fill="none" stroke="#fbbf24" stroke-width="4" stroke-dasharray="145" stroke-dashoffset="145" id="gearArc"/></svg></button>
 </div>
 <div id="toolbar" style="display:none;"></div>
-<button id="challengeBtn">⭐</button>
 <div id="toast"></div>
 <div id="dim"></div>
 <div id="sheet"></div>
+<div id="confirmCard"><div class="inner"><div class="em">🌱</div><div class="nm">Fresh field?</div><div class="ds">Your stars and friends stay safe!</div><div class="row2c"><button class="ok" id="cfYes">✅ Yes!</button><button class="ok2" id="cfNo">Keep playing</button></div></div></div>
 <div id="unlockCard"><div class="inner"><div class="em" id="unEm"></div><div class="nm" id="unNm"></div><div class="ds" id="unDs"></div><button class="ok" id="unOk">Yay!</button></div></div>
 <div id="parent"><div class="inner">
   <h2 id="pTitle">Parent Settings</h2>
@@ -382,42 +391,163 @@ function genChallenge(profile,stars,ogStep,mix,lastKind,rng){
 }
 /*__LOGIC_END__*/
 
-/* ============ SPEECH (whole words only, onend chained) ============ */
-var SPK={ok:false,q:[],busy:false,voice:null,enabled:true};
-try{SPK.ok=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance);}catch(e){}
-function pickVoice(){try{var vs=speechSynthesis.getVoices()||[];var best=null;
- for(var i=0;i<vs.length;i++){var v=vs[i];if(/en/i.test(v.lang)){if(!best)best=v;if(/female|samantha|zira|aria|jenny/i.test(v.name)){best=v;break;}}}
- SPK.voice=best;}catch(e){}}
-if(SPK.ok){try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice;}catch(e){}}
-function say(text,cb,rate){
- if(!SPK.ok||!SPK.enabled){if(cb)setTimeout(cb,250);return;}
- SPK.q.push({t:text,cb:cb,r:rate||0.95});
- if(!SPK.busy)nextSay();
+/* ============ VOICE (recorded clips only, zero TTS) ============
+   Clips live in the games repo next to this file:
+     <root>/eco/l/NN      whole lines for this game (eco voice)
+     <root>/eco/p/NN      sentence pieces for this game
+     <root>/shared/n/NN   numbers: zero..twenty at 01..21 (shared-N order)
+     <root>/shared/c/NN   letter sounds, Word Reef section C order 01..33,
+                          plus 34 qu, 35 ng, 36 nk (eco additions)
+     <root>/shared/w/<word>  bank words by name
+   A missing clip is skipped silently and logged; a target word with no
+   clip falls back to flash-then-hide. No speechSynthesis anywhere. */
+var VOICE={enabled:true,live:false,probed:false,root:"../../audio/",ext:".mp3",q:[],busy:false,cur:null,log:[]};
+function probeVoice(){
+ if(VOICE.probed)return;VOICE.probed=true;
+ try{var a=new Audio(VOICE.root+"shared/n/1"+VOICE.ext);
+  a.oncanplaythrough=function(){VOICE.live=true;};
+  a.onerror=function(){};a.load&&a.load();}catch(e){}
 }
-function nextSay(){
- var it=SPK.q.shift();
- if(!it){SPK.busy=false;return;}
- SPK.busy=true;
- try{
-  /* Recorded voice (Bryan) from the Game Hall shared set. This game has no recorded lines of its own yet,
-     so only a line that is just a number or a word (the counting) plays from recordings. */
-  var HV=window.HallVoice,clips=(HV&&HV.ready())?HV.plan(it.t,{}):null;
-  if(clips){
-   var gen=SPK.gen=(SPK.gen||0)+1,went=false;
-   var finC=function(){if(went||gen!==SPK.gen)return;went=true;if(it.cb)try{it.cb();}catch(e){}nextSay();};
-   setTimeout(finC,4000+clips.length*2500);
-   HV.play(clips,finC);return;
-  }
-  var u=new SpeechSynthesisUtterance(it.t);
-  u.rate=it.r;u.pitch=1.08;if(SPK.voice)u.voice=SPK.voice;
+function p2(n){return (n<10?"0":"")+n;}
+function nK(x){var n=+x;return (n>=0&&n<=20)?("shared/n/"+n):null;}
+function wK(w){return "shared/w/"+w;}
+var ECO_L={
+ "Hi Noah! Let's build your ecosystem! Tap a square to plant a seed!":"eco/l/01",
+ "Hi Josiah! Let's build your ecosystem! Tap a square to plant a seed!":"eco/l/02",
+ "Say its sounds, then tap them in order!":"eco/l/03",
+ "Read the word, then tap its picture!":"eco/l/04",
+ "How many do you see? Look fast!":"eco/l/05",
+ "Fill the frame up to the gold line!":"eco/l/06",
+ "How many in all?":"eco/l/07",
+ "How many did you add?":"eco/l/08",
+ "How many are left?":"eco/l/09",
+ "Let's count together!":"eco/l/10",
+ "Let's count each side!":"eco/l/11",
+ "Which is more?":"eco/l/12",
+ "Hmm, let's look again!":"eco/l/13",
+ "Look again!":"eco/l/14",
+ "Tap it!":"eco/l/15",
+ "Tap its picture!":"eco/l/16",
+ "Read the word again!":"eco/l/17",
+ "Tap the glowing number!":"eco/l/18",
+ "Tap the glowing sound next!":"eco/l/19",
+ "Here it is! Tap the glowing one.":"eco/l/20",
+ "Take one off!":"eco/l/21",
+ "That is past the gold line. Take one off!":"eco/l/22",
+ "You built it!":"eco/l/23",
+ "You did it!":"eco/l/24",
+ "Great thinking!":"eco/l/25",
+ "Super job!":"eco/l/26",
+ "Amazing!":"eco/l/27",
+ "Way to go!":"eco/l/28",
+ "A surprise friend joined your world!":"eco/l/29",
+ "Start a fresh field? Your stars are safe!":"eco/l/30",
+ "A fresh new field! Let's grow it again!":"eco/l/31"
+};
+var PK={find:"eco/p/01",build:"eco/p/02",bigger:"eco/p/03",or:"eco/p/04",plus:"eco/p/05",
+ takeaway:"eco/p/06",is:"eco/p/07",makes:"eco/p/08",plusmakes:"eco/p/09",put:"eco/p/10",
+ moreframe:"eco/p/11",take:"eco/p/12",away:"eco/p/13",startat:"eco/p/14",thencount:"eco/p/15",
+ more:"eco/p/16",countback:"eco/p/17",counton:"eco/p/18",whatleft:"eco/p/19",thatsays:"eco/p/20",
+ wewant:"eco/p/21",thisword:"eco/p/22",thatpic:"eco/p/23",hereitis:"eco/p/24",soundnext:"eco/p/25",
+ morethan:"eco/p/26"};
+var SOUND_LBL={a:"a",e:"e",i:"i",o:"o",u:"u",b:"b",c:"k",k:"k",ck:"k",d:"d",f:"f",ff:"f",
+ g:"g",h:"h",j:"j",dge:"j",l:"l",ll:"l",m:"m",n:"n",p:"p",r:"r",s:"s",ss:"s",t:"t",v:"v",
+ w:"w",wh:"w",x:"x",y:"y",z:"z",zz:"z",sh:"sh",ch:"ch",tch:"ch",th:"th",qu:"qu",ng:"ng",nk:"nk"};
+function soundKey(g){var s=SOUND_LBL[g];return s?("shared/c/"+s):null;}
+/* Words with a clip in audio/shared/w today. Add new words here when more W files are recorded. */
+var AVAILW={};
+"am an at bad bag bat bath bed beg bet bib big bin bit box bud bug bun bus but cab can cap cash cat chat chin chip chop chug chum cob cod cop cot cub cup cut dad dash den dig dip dish dog dot dug fan fat fed fig fin fish fit fog fox fun gap get gosh gum gun gut ham hat hem hen hid hip hit hog hop hot hub hug hum hush hut if in it jam jet job jog jug keg kid kit lab lap led leg let lid lip lit log lot mad man map mash mat math men met mop moth much mud mug nap net nip nod not nut on ox pad pan pat path peg pen pet pig pin pit pod pop pot pup rag ram ran rash rat red rib rich rid rip rob rod rub rug run sad sat set shed shin ship shop shut sip sit six sob sub such sum sun tab tag tan ten than that them then thin this thud tin tip top tub tug up us van vet wag web wet wham when whip whiz wig win wish with yam yes yet yum zap zip".split(" ").forEach(function(w){AVAILW[w]=1;});
+function hasWordClip(w){return !!AVAILW[w];}
+function clipKeys(t){
+ t=String(t).replace(/\s+/g," ").trim();
+ if(!VOICE._ul){VOICE._ul=1;
+  for(var ui=0;ui<UNLOCKS.length;ui++)
+   ECO_L["You unlocked the "+UNLOCKS[ui].name.replace("!","")+"! "+UNLOCKS[ui].ds]="eco/l/"+p2(32+ui);}
+ if(ECO_L[t])return [ECO_L[t]];
+ var m;
+ if(m=/^(\d+)$/.exec(t))return [nK(m[1])];
+ if(m=/^(\d+)!$/.exec(t))return [nK(m[1])];
+ if(m=/^Find the word\. ([a-z]+)\.$/.exec(t))return [PK.find,wK(m[1])];
+ if(m=/^Build the word\. ([a-z]+)\. Say its sounds, then tap them in order!$/.exec(t))
+  return [PK.build,wK(m[1]),ECO_L["Say its sounds, then tap them in order!"]];
+ if(m=/^Which number is bigger, (\d+) or (\d+)\?$/.exec(t))return [PK.bigger,nK(m[1]),PK.or,nK(m[2])];
+ if(m=/^(\d+) plus (\d+)\. Put (\d+) more in the frame!$/.exec(t))
+  return [nK(m[1]),PK.plus,nK(m[2]),PK.put,nK(m[3]),PK.moreframe];
+ if(m=/^(\d+) take away (\d+)\. Take (\d+) away!$/.exec(t))
+  return [nK(m[1]),PK.takeaway,nK(m[2]),PK.take,nK(m[3]),PK.away];
+ if(m=/^(\d+) plus how many makes (\d+)\? Fill the frame up to the gold line!$/.exec(t))
+  return [nK(m[1]),PK.plusmakes,nK(m[2]),ECO_L["Fill the frame up to the gold line!"]];
+ if(m=/^Start at (\d+), then count (\d+) more!$/.exec(t))
+  return [PK.startat,nK(m[1]),PK.thencount,nK(m[2]),PK.more];
+ if(m=/^Start at (\d+) and count back (\d+)!$/.exec(t))
+  return [PK.startat,nK(m[1]),PK.countback,nK(m[2])];
+ if(m=/^Start at (\d+)! Count on!$/.exec(t))return [PK.startat,nK(m[1]),PK.counton];
+ if(m=/^Count what is left!$/.exec(t))return [PK.whatleft];
+ if(m=/^(\d+)! Which is more\?$/.exec(t))return [nK(m[1]),ECO_L["Which is more?"]];
+ if(m=/^(\d+) plus (\d+) is (\d+)! (.+)$/.exec(t))
+  return [nK(m[1]),PK.plus,nK(m[2]),PK.is,nK(m[3])].concat(clipKeys(m[4])||[]);
+ if(m=/^(\d+) take away (\d+) is (\d+)! (.+)$/.exec(t))
+  return [nK(m[1]),PK.takeaway,nK(m[2]),PK.is,nK(m[3])].concat(clipKeys(m[4])||[]);
+ if(m=/^(\d+) plus (\d+) makes (\d+)! (.+)$/.exec(t))
+  return [nK(m[1]),PK.plus,nK(m[2]),PK.makes,nK(m[3])].concat(clipKeys(m[4])||[]);
+ if(m=/^(\d+)\. (.+)$/.exec(t))return [nK(m[1])].concat(clipKeys(m[2])||[]);
+ if(m=/^([a-z]+)! You built it! (.+)$/.exec(t))
+  return [wK(m[1]),ECO_L["You built it!"]].concat(clipKeys(m[2])||[]);
+ if(m=/^That word says ([a-z]+)\. We want ([a-z]+)\. Look again!$/.exec(t))
+  return [PK.thatsays,wK(m[1]),PK.wewant,wK(m[2]),ECO_L["Look again!"]];
+ if(m=/^Here it is! This word is ([a-z]+)\. Tap it!$/.exec(t))
+  return [PK.hereitis,PK.thisword,wK(m[1]),ECO_L["Tap it!"]];
+ if(m=/^This word is ([a-z]+)\. Tap its picture!$/.exec(t))
+  return [PK.thisword,wK(m[1]),ECO_L["Tap its picture!"]];
+ if(m=/^That picture is the ([a-z]+)\. Read the word again!$/.exec(t))
+  return [PK.thatpic,wK(m[1]),ECO_L["Read the word again!"]];
+ if(m=/^Hmm, what sound comes next in ([a-z]+)\?$/.exec(t))return [PK.soundnext,wK(m[1])];
+ if(m=/^That is more than (\d+)\. Take one off!$/.exec(t))
+  return [PK.morethan,nK(m[1]),ECO_L["Take one off!"]];
+ if(m=/^Here it is! Tap the glowing one\. (\d+)$/.exec(t))
+  return [ECO_L["Here it is! Tap the glowing one."],nK(m[1])];
+ if(m=/^([a-z]+)! (.+)$/.exec(t))return [wK(m[1])].concat(clipKeys(m[2])||[]);
+ return null;
+}
+function vlog(t,keys,miss){
+ VOICE.log.push({t:t,k:keys||[],miss:miss||[]});
+ if(VOICE.log.length>300)VOICE.log.shift();
+ if(window.__spoken)try{window.__spoken.push(t);}catch(e){}
+}
+function playKeys(keys,cb){
+ var i=0;
+ function next(){
+  if(i>=keys.length){if(cb)try{cb();}catch(e){}return;}
+  var k=keys[i++];
+  if(!k){next();return;}
+  var a;try{a=new Audio(VOICE.root+k+VOICE.ext);}catch(e){next();return;}
+  VOICE.cur=a;
   var done=false;
-  var fin=function(){if(done)return;done=true;if(it.cb)try{it.cb();}catch(e){}nextSay();};
-  u.onend=fin;u.onerror=fin;
-  setTimeout(function(){fin();},Math.max(1800,it.t.length*120));
-  speechSynthesis.speak(u);
- }catch(e){SPK.busy=false;if(it.cb)try{it.cb();}catch(e2){}}
+  var fin=function(){if(done)return;done=true;if(VOICE.cur===a)VOICE.cur=null;next();};
+  a.onended=fin;a.onerror=fin;
+  setTimeout(fin,8000);
+  try{var p=a.play();if(p&&p.catch)p.catch(function(){fin();});}catch(e){fin();}
+ }
+ next();
 }
-function sayNow(text,cb,rate){try{if(SPK.ok)speechSynthesis.cancel();}catch(e){}try{if(window.HallVoice)window.HallVoice.stop();}catch(e){}SPK.gen=(SPK.gen||0)+1;SPK.q=[];SPK.busy=false;say(text,cb,rate);}
+function say(text,cb,rate){
+ if(!VOICE.enabled){if(cb)setTimeout(cb,200);return;}
+ var keys=clipKeys(text);
+ vlog(text,keys,keys?[]:["unresolved"]);
+ VOICE.q.push({k:keys||[],cb:cb});
+ if(!VOICE.busy)nextClip();
+}
+function nextClip(){
+ var it=VOICE.q.shift();
+ if(!it){VOICE.busy=false;return;}
+ VOICE.busy=true;
+ playKeys(it.k,function(){if(it.cb)try{it.cb();}catch(e){}nextClip();});
+}
+function voiceStop(){
+ try{if(VOICE.cur){VOICE.cur.onended=null;VOICE.cur.onerror=null;VOICE.cur.pause();VOICE.cur=null;}}catch(e){}
+ VOICE.q=[];VOICE.busy=false;
+}
+function sayNow(text,cb,rate){voiceStop();say(text,cb,rate);}
 
 /* ============ SFX (defensive Web Audio) ============ */
 var SFX={ctx:null,enabled:true};
@@ -460,16 +590,16 @@ var PDEF={
  josiah:{name:"Josiah",em:"🦅",grade:"1st Grade Ranger",mathMode:"josiah",ogStep:6}
 };
 var UNLOCKS=[
- {at:3,type:"butterfly",em:"🦋",name:"Butterfly!",ds:"Flutters around and pollinates flowers fast!"},
- {at:6,type:"frog",em:"🐸",name:"Frog!",ds:"Hops around your pondside and says ribbit!"},
+ {at:3,type:"butterfly",em:"🦋",name:"Butterfly!",ds:"Pollinates flowers it visits so they bloom faster!"},
+ {at:6,type:"frog",em:"🐸",name:"Frog!",ds:"Hops around and snacks on bees and butterflies!"},
  {at:10,type:"sunflower",em:"🌻",name:"Sunflower!",ds:"Grows tall and spreads seeds to its neighbors!"},
  {at:14,type:"hedgehog",em:"🦔",name:"Hedgehog!",ds:"Wanders and tidies, leaving happy soil behind!"},
  {at:18,type:"rainbow",em:"🌈",name:"Rainbow!",ds:"Tap it onto the world to water every plant at once!"},
- {at:22,type:"deer",em:"🦌",name:"Deer!",ds:"A gentle grazer who loves your meadow!"},
+ {at:22,type:"deer",em:"🦌",name:"Deer!",ds:"A gentle grazer who nibbles tall plants!"},
  {at:27,type:"mouse",em:"🐭",name:"Mouse!",ds:"A tiny helper who plants seeds all by itself!"},
- {at:32,type:"snake",em:"🐍",name:"Snake!",ds:"Slithers calmly and keeps the meadow balanced!"},
+ {at:32,type:"snake",em:"🐍",name:"Snake!",ds:"A garden guard! Bunnies will not nibble flowers near it!"},
  {at:38,type:"eagle",em:"🦅",name:"Eagle!",ds:"Soars high above! Foxes nap when it flies over!"},
- {at:44,type:"mushroom",em:"🍄",name:"Mushroom!",ds:"Pops up on fertile soil and spreads!"},
+ {at:44,type:"mushroom",em:"🍄",name:"Mushroom!",ds:"Grows from poop and makes nearby soil rich!"},
  {at:50,type:"raincloud",em:"🌧️",name:"Rain Cloud!",ds:"Place it to rain on a whole row of plants!"}
 ];
 var BASE_TOOLS=[
@@ -522,9 +652,11 @@ function mkClouds(){var c=[];for(var i=0;i<4;i++)c.push({x:Math.random()*innerWi
 function tileKey(c,r){return c+"_"+r;}
 function addPlant(c,r,stage,special){S.world.tiles[tileKey(c,r)]={type:special||"plant",stage:stage||0,age:0,pop:1};}
 function addPoop(c,r){S.world.tiles[tileKey(c,r)]={type:"poop",stage:0,age:0,pop:1};}
+var FOODT={fox:50,rabbit:45,deer:60,bee:50,butterfly:50,frog:55};
+function feed(m){if(FOODT[m.type])m.food=FOODT[m.type];}
 function addMover(type,x,y){
  var sp={bee:55,butterfly:48,rabbit:42,fox:60,frog:30,hedgehog:22,deer:26,mouse:38,snake:20,eagle:70}[type]||30;
- S.world.movers.push({type:type,x:x,y:y,tx:x,ty:y,vx:0,vy:0,sp:sp,ph:Math.random()*6,state:"wander",cool:0,scale:0.1,flee:0});
+ S.world.movers.push({type:type,x:x,y:y,tx:x,ty:y,vx:0,vy:0,sp:sp,ph:Math.random()*6,state:"wander",cool:0,scale:0.1,flee:0,food:FOODT[type]||0});
 }
 function randPt(){return {x:W.ox+Math.random()*W.cols*W.cell,y:W.oy+Math.random()*W.rows*W.cell};}
 function nearestTile(x,y,pred){
@@ -549,6 +681,12 @@ function stepSim(dt){
   }
   if(t.fert&&w.parts.length<40&&Math.random()<dt*0.35){var pf=k.split("_");
    burst(W.ox+(+pf[0]+0.5)*W.cell,W.oy+(+pf[1]+0.4)*W.cell,"✨",1);}
+  if((t.type==="poop"||t.type==="mushroom")&&t.age>2){
+   var pn=k.split("_"),nb4=[[1,0],[-1,0],[0,1],[0,-1]];
+   for(var ni=0;ni<4;ni++){var nt=w.tiles[tileKey(+pn[0]+nb4[ni][0],+pn[1]+nb4[ni][1])];
+    if(nt&&nt.type==="plant"&&!nt.fert){nt.fert=true;
+     if(w.parts.length<40)burst(W.ox+(+pn[0]+0.5)*W.cell,W.oy+(+pn[1]+0.2)*W.cell,"💚",2);}}
+  }
   if(t.type==="sunflower"&&t.age>10){t.age=0;
    var p2=k.split("_"),c=+p2[0],r=+p2[1];
    var opts=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -562,6 +700,10 @@ function stepSim(dt){
  }
  for(var i=w.movers.length-1;i>=0;i--){var m=w.movers[i];
   m.ph+=dt*3;m.cool-=dt;
+  if(m.food>0){m.food-=dt;
+   if(m.food<=0){burst(m.x,m.y,"💨",6);sfx("soft");w.movers.splice(i,1);saveProfile();continue;}
+   if(m.food<12&&w.parts.length<40&&Math.random()<dt*0.7)burst(m.x,m.y-W.cell*0.45,"🍽️",1);
+  }
   if(m.scale<1)m.scale=Math.min(1,m.scale+dt*3);
   if(m.flee>0){m.flee-=dt;m.x+=m.vx*dt*3;m.y+=m.vy*dt*3;
    if(m.flee<=0){var rp=randPt();m.x=rp.x;m.y=rp.y;m.scale=0.1;}
@@ -584,6 +726,11 @@ function stepSim(dt){
   if(pp.t>pp.life)w.parts.splice(pi,1);}
  for(var ci=0;ci<w.clouds.length;ci++){var cl=w.clouds[ci];cl.x+=cl.v*dt;if(cl.x>innerWidth+80)cl.x=-80;}
 }
+function snakeNear(x,y){
+ for(var i=0;i<S.world.movers.length;i++){var m=S.world.movers[i];
+  if(m.type==="snake"&&Math.abs(m.x-x)<W.cell*3&&Math.abs(m.y-y)<W.cell*3)return true;}
+ return false;
+}
 function pickTarget(m){
  m.cool=1+Math.random()*2;
  if(m.type==="bee"||m.type==="butterfly"){
@@ -591,7 +738,12 @@ function pickTarget(m){
   if(f&&Math.random()<0.8){m.tx=f.x+(Math.random()-0.5)*10;m.ty=f.y-8;}
   else{var r=randPt();m.tx=r.x;m.ty=r.y;}
  }else if(m.type==="rabbit"||m.type==="deer"){
-  var f2=nearestTile(m.x,m.y,function(t){return t.type==="plant"&&t.stage>=2;});
+  var ths=m.type==="rabbit"?[3,2,1,0]:[3,2];
+  var f2=null;
+  for(var th=0;th<ths.length&&!f2;th++){
+   (function(mn){f2=nearestTile(m.x,m.y,function(t){return t.type==="plant"&&t.stage>=mn;});})(ths[th]);
+  }
+  if(f2&&snakeNear(f2.x,f2.y))f2=null;
   if(f2&&f2.d<W.cell*7){m.tx=f2.x;m.ty=f2.y;m.goal=f2.k;}
   else{var r2=randPt();m.tx=r2.x;m.ty=r2.y;m.goal=null;}
  }else if(m.type==="fox"){
@@ -604,6 +756,14 @@ function pickTarget(m){
    if(d<bd){bd=d;best=o;}}
   if(best&&bd<Math.pow(W.cell*8,2)){m.tx=best.x;m.ty=best.y;m.hunt=true;}
   else{var r3=randPt();m.tx=r3.x;m.ty=r3.y;m.hunt=false;}
+ }else if(m.type==="frog"){
+  var bi=null,bdF=1e9;
+  for(var fi=0;fi<S.world.movers.length;fi++){var oF=S.world.movers[fi];
+   if(oF.type!=="bee"&&oF.type!=="butterfly")continue;
+   var dF=(oF.x-m.x)*(oF.x-m.x)+(oF.y-m.y)*(oF.y-m.y);
+   if(dF<bdF){bdF=dF;bi=oF;}}
+  if(bi&&bdF<Math.pow(W.cell*6,2)){m.tx=bi.x;m.ty=bi.y;m.cool=0.7;}
+  else{var rF=randPt();m.tx=rF.x;m.ty=rF.y;}
  }else if(m.type==="mouse"){
   var r4=randPt();m.tx=r4.x;m.ty=r4.y;
  }else if(m.type==="eagle"){
@@ -611,17 +771,30 @@ function pickTarget(m){
  }else{var r5=randPt();m.tx=r5.x;m.ty=r5.y;}
 }
 function act(m,dt,idx){
- if(m.type==="rabbit"&&m.goal){
+ if((m.type==="rabbit"||m.type==="deer")&&m.goal){
   var t=S.world.tiles[m.goal];
-  if(t&&t.type==="plant"&&t.stage>=2){var p=m.goal.split("_");
+  var minS=m.type==="deer"?2:0;
+  if(t&&t.type==="plant"&&t.stage>=minS){var p=m.goal.split("_");
    var px=W.ox+(+p[0]+0.5)*W.cell,py=W.oy+(+p[1]+0.5)*W.cell;
-   if(Math.abs(px-m.x)<14&&Math.abs(py-m.y)<14){t.stage=1;t.age=0;t.pop=0.5;burst(m.x,m.y-10,"💗",3);m.goal=null;m.cool=2;}}
+   if(Math.abs(px-m.x)<14&&Math.abs(py-m.y)<14){
+    if(t.stage>0){t.stage--;t.age=0;t.pop=0.4;}
+    else delete S.world.tiles[m.goal];
+    burst(m.x,m.y-10,"🍃",3);burst(m.x,m.y-24,"😋",1);
+    sfx("pop");feed(m);m.goal=null;m.cool=m.type==="rabbit"?3:4;saveProfile();}}
+ }
+ if((m.type==="bee"||m.type==="butterfly")&&m.cool<=0.3){
+  var fb=nearestTile(m.x,m.y,function(t){return (t.type==="plant"&&t.stage>=2)||t.type==="sunflower";});
+  if(fb&&fb.d<W.cell*0.7){feed(m);
+   if(fb.t.type==="plant"&&!fb.t.fert){fb.t.fert=true;
+    if(S.world.parts.length<40)burst(fb.x,fb.y-10,"💛",2);}}
  }
  if(m.type==="fox"&&m.hunt){
   for(var i=0;i<S.world.movers.length;i++){var o=S.world.movers[i];
    if(o.type!=="rabbit"||o.flee>0)continue;
    if(Math.abs(o.x-m.x)<16&&Math.abs(o.y-m.y)<16){
-    o.flee=1.1;o.vx=(o.x-m.x)||30;o.vy=-40;burst(o.x,o.y,"💨",5);sfx("boing");m.hunt=false;m.cool=4;}}
+    burst(o.x,o.y,"💨",6);sfx("boing");
+    S.world.movers.splice(i,1);feed(m);
+    m.hunt=false;m.cool=5;saveProfile();break;}}
  }
  if(m.type==="hedgehog"&&Math.random()<dt*0.5){
   var c=Math.floor((m.x-W.ox)/W.cell),r=Math.floor((m.y-W.oy)/W.cell);
@@ -630,6 +803,13 @@ function act(m,dt,idx){
  if(m.type==="mouse"&&Math.random()<dt*0.12&&tileBudgetOpen()){
   var c2=Math.floor((m.x-W.ox)/W.cell),r2=Math.floor((m.y-W.oy)/W.cell);
   if(c2>=0&&r2>=0&&c2<W.cols&&r2<W.rows&&!S.world.tiles[tileKey(c2,r2)]){addPlant(c2,r2,0);burst(m.x,m.y,"🌱",3);}
+ }
+ if(m.type==="frog"&&m.cool<7){
+  for(var fj=S.world.movers.length-1;fj>=0;fj--){var ob=S.world.movers[fj];
+   if(ob.type!=="bee"&&ob.type!=="butterfly")continue;
+   if(Math.abs(ob.x-m.x)<16&&Math.abs(ob.y-m.y)<16){
+    burst(ob.x,ob.y,"💨",5);burst(m.x,m.y-20,"😋",1);sfx("boing");
+    S.world.movers.splice(fj,1);feed(m);m.cool=8;saveProfile();break;}}
  }
  if(m.type==="bee"&&S.world.parts.length<40&&Math.random()<dt*1.6)burst(m.x,m.y,"✨",1);
  if(m.type==="frog"&&S.world.parts.length<40&&Math.random()<dt*0.08)burst(m.x,m.y-16,"🎵",1);
@@ -664,11 +844,10 @@ var BG=document.createElement("canvas"),bgCx=BG.getContext("2d"),bgStamp=-1;
 function renderBG(){
  BG.width=innerWidth;BG.height=innerHeight;
  var day=0.5+0.5*Math.sin(W.t*0.02);
- var sky1=lerpC([126,200,227],[60,110,170],1-day),sky2=lerpC([180,235,190],[90,150,120],1-day);
+ var top=lerpC([70,182,106],[44,122,74],1-day);
  var g=bgCx.createLinearGradient(0,0,0,innerHeight);
- g.addColorStop(0,sky1);g.addColorStop(0.45,sky2);g.addColorStop(0.46,"#2f9e57");g.addColorStop(1,"#1d7a44");
+ g.addColorStop(0,top);g.addColorStop(0.55,"#2f9e57");g.addColorStop(1,"#1d7a44");
  bgCx.fillStyle=g;bgCx.fillRect(0,0,innerWidth,innerHeight);
- bgCx.drawImage(sprite(day>0.4?"🌞":"🌙",36),innerWidth-92,32);
  bgCx.fillStyle="rgba(255,255,255,0.07)";
  for(var c=0;c<W.cols;c++)for(var r=0;r<W.rows;r++){if((c+r)%2===0)bgCx.fillRect(W.ox+c*W.cell,W.oy+r*W.cell,W.cell,W.cell);}
  bgCx.strokeStyle="rgba(255,255,255,0.12)";bgCx.lineWidth=1;
@@ -679,7 +858,6 @@ function draw(){
  var stamp=Math.floor(W.t/2);
  if(stamp!==bgStamp||BG.width!==innerWidth||BG.height!==innerHeight){bgStamp=stamp;renderBG();}
  cx.drawImage(BG,0,0);
- for(var ci=0;ci<w.clouds.length;ci++){var cl=w.clouds[ci];blit("☁️",34*cl.s,cl.x,cl.y,0.85);}
  for(var k in w.tiles){var t=w.tiles[k],p=k.split("_");
   var x=W.ox+(+p[0]+0.5)*W.cell,y=W.oy+(+p[1]+0.5)*W.cell;
   var sc=0.6+0.4*(t.pop||1);
@@ -778,30 +956,23 @@ var CH={pending:null,timer:null,firstDone:false,misses:0,busy:false};
 function paceMs(){var p=S.settings.pace;var lo=p==="fast"?18:(p==="slow"?45:28),hi=p==="fast"?30:(p==="slow"?70:48);return (lo+Math.random()*(hi-lo))*1000;}
 function scheduleChallenge(first){
  clearTimeout(CH.timer);
- CH.timer=setTimeout(function(){readyChallenge();},first?8000:paceMs());
+ CH.timer=setTimeout(function(){readyChallenge();},first?20000:paceMs());
 }
 function readyChallenge(){
  if(CH.busy)return;
- CH.pending=genChallenge(S.p.mathMode,S.stars,S.settings.ogStep,S.settings.mix,S.lastKind,Math.random);
- $("challengeBtn").classList.add("on");sfx("knock");
- if(!CH.firstDone)sayNow("When you see the gold star, tap it for a challenge!");
-}
-$("challengeBtn").onclick=function(){
- if(!CH.pending)return;
- sfxInit();sfxResume();
- $("challengeBtn").classList.remove("on");
+ if(!S.world||$("parent").style.display==="flex"||$("unlockCard").style.display==="flex"||$("confirmCard").style.display==="flex"){
+  clearTimeout(CH.timer);CH.timer=setTimeout(readyChallenge,6000);return;}
  CH.busy=true;CH.firstDone=true;CH.misses=0;
- openSheet(CH.pending);
-};
+ var ch=genChallenge(S.p.mathMode,S.stars,S.settings.ogStep,S.settings.mix,S.lastKind,Math.random);
+ sfx("knock");
+ openSheet(ch);
+}
 function openSheet(ch){
  var sh=$("sheet");sh.innerHTML="";
  $("dim").style.display="block";
  var top=document.createElement("div");top.className="shTop";
  top.innerHTML='<span class="shTag">⭐ '+(ch.sub==="math"?"MATH":"READING")+' CHALLENGE</span>';
- var btns=document.createElement("div");btns.className="shBtns";
- var skip=document.createElement("button");skip.className="sBtn";skip.textContent="Skip";
- skip.onclick=function(){closeSheet(false);};
- btns.appendChild(skip);top.appendChild(btns);sh.appendChild(top);
+ sh.appendChild(top);
  renderChallenge(sh,ch);
  requestAnimationFrame(function(){sh.classList.add("open");});
 }
@@ -809,7 +980,7 @@ function closeSheet(won){
  var sh=$("sheet");sh.classList.remove("open");
  $("dim").style.display="none";
  CH.busy=false;CH.pending=null;S.lastKind=CH.lastSub||S.lastKind;
- setTimeout(function(){sh.innerHTML="";},400);
+ setTimeout(function(){if(!sh.classList.contains("open"))sh.innerHTML="";},400);
  scheduleChallenge(false);
  if(won)maybeBonus();
 }
@@ -869,15 +1040,25 @@ function renderMath(sh,c){
  if(c.kind==="compare")return renderCompare(sh,c);
  return renderRows(sh,c);
 }
-function dotGrid(n,em,dimFrom){
+function dotGrid(n,em,dimFrom,tapVals){
  var g=document.createElement("div");g.className="dotGrid";
  var cols=Math.min(5,Math.max(1,n));
  g.style.gridTemplateColumns="repeat("+cols+",32px)";
- for(var i=0;i<n;i++){var s=document.createElement("span");s.textContent=em;
-  if(dimFrom!=null&&i>=dimFrom)s.className="dim";g.appendChild(s);}
+ for(var i=0;i<n;i++){(function(i){
+  var s=document.createElement("span");s.textContent=em;
+  if(dimFrom!=null&&i>=dimFrom)s.className="dim";
+  if(tapVals&&tapVals[i]!=null){s.style.cursor="pointer";
+   s.onclick=function(){pulseEl(s);say(String(tapVals[i]),null,1.05);};}
+  g.appendChild(s);})(i);}
  return g;
 }
-function choiceGrid(sh,choices,answer,fmt,onWin){
+function pulseEl(el){el.classList.remove("dotP");void el.offsetWidth;el.classList.add("dotP");}
+function chainCount(els,vals,i,cb){
+ if(i>=els.length){if(cb)cb();return;}
+ pulseEl(els[i]);sfx("soft");
+ say(String(vals[i]),function(){setTimeout(function(){chainCount(els,vals,i+1,cb);},130);},1.0);
+}
+function choiceGrid(sh,choices,answer,fmt,modelFn){
  var grid=document.createElement("div");grid.className="choices";
  choices.forEach(function(v){
   var b=document.createElement("button");b.className="choice";b.textContent=fmt?fmt(v):v;
@@ -891,8 +1072,13 @@ function choiceGrid(sh,choices,answer,fmt,onWin){
     CH.misses++;b.classList.add("wrongW");sfx("soft");
     setTimeout(function(){b.classList.remove("wrongW");b.classList.add("out");},380);
     lockout(sh,800);
-    if(CH.misses>=2){modelAnswer(sh,grid,answer,fmt);}
-    else sayNow("Hmm, let's look again!");
+    if(CH.misses>=2){
+     if(modelFn)modelFn(function(){modelAnswer(sh,grid,answer,fmt);});
+     else modelAnswer(sh,grid,answer,fmt);
+    }else{
+     if(modelFn)modelFn(null);
+     else sayNow("Hmm, let's look again!");
+    }
    }};
   grid.appendChild(b);});
  sh.appendChild(grid);
@@ -910,25 +1096,45 @@ function modelAnswer(sh,grid,answer,fmt){
 function renderSubitize(sh,c){
  var q=document.createElement("div");q.className="qText";q.textContent="How many do you see?";sh.appendChild(q);
  var holder=document.createElement("div");holder.style.cssText="min-height:80px;display:flex;align-items:center;justify-content:center;margin-bottom:12px;";
- holder.appendChild(dotGrid(c.answer,c.em));sh.appendChild(holder);
+ var tv=[];for(var i=0;i<c.answer;i++)tv.push(i+1);
+ var dg=dotGrid(c.answer,c.em,null,tv);
+ var eye=document.createElement("div");eye.style.cssText="font-size:40px;display:none;";eye.textContent="👀";
+ holder.appendChild(dg);holder.appendChild(eye);sh.appendChild(holder);
  sayNow("How many do you see? Look fast!");
- setTimeout(function(){holder.innerHTML='<div style="font-size:40px;">👀</div>';},1400);
- choiceGrid(sh,c.choices,c.answer);
+ var revealed=false;
+ setTimeout(function(){if(!revealed){dg.style.display="none";eye.style.display="block";}},1400);
+ function model(cb){
+  revealed=true;dg.style.display="grid";eye.style.display="none";
+  sayNow("Let's count together!",function(){
+   chainCount([].slice.call(dg.children),tv,0,cb);},0.95);
+ }
+ choiceGrid(sh,c.choices,c.answer,null,model);
  armChoices(sh,1500);
 }
 function renderCompare(sh,c){
  var q=document.createElement("div");q.className="qText";q.textContent="Which number is bigger?";sh.appendChild(q);
  var row=document.createElement("div");row.className="dotRows";
- [["a",c.a],["b",c.b]].forEach(function(pair,idx){
+ var grids=[];
+ [c.a,c.b].forEach(function(nVal,idx){
   var col=document.createElement("div");col.style.cssText="display:flex;flex-direction:column;align-items:center;gap:6px;";
-  col.appendChild(dotGrid(pair[1],c.em));
-  var n=document.createElement("div");n.style.cssText="font-size:26px;font-weight:900;color:#fff;";n.textContent=pair[1];
+  var tv=[];for(var i=0;i<nVal;i++)tv.push(i+1);
+  var dg=dotGrid(nVal,c.em,null,tv);grids.push({dg:dg,n:nVal,tv:tv});
+  col.appendChild(dg);
+  var n=document.createElement("div");n.style.cssText="font-size:26px;font-weight:900;color:#fff;";n.textContent=nVal;
   col.appendChild(n);row.appendChild(col);
   if(idx===0){var vs=document.createElement("div");vs.className="opSym";vs.textContent="vs";row.appendChild(vs);}
  });
  sh.appendChild(row);
  sayNow("Which number is bigger, "+c.a+" or "+c.b+"?");
- choiceGrid(sh,shuffle([c.a,c.b],Math.random),c.answer);
+ function model(cb){
+  sayNow("Let's count each side!",function(){
+   chainCount([].slice.call(grids[0].dg.children),grids[0].tv,0,function(){
+    say(String(grids[0].n)+"!",function(){
+     chainCount([].slice.call(grids[1].dg.children),grids[1].tv,0,function(){
+      say(String(grids[1].n)+"! Which is more?",cb,0.95);
+     });},1.0);});},0.95);
+ }
+ choiceGrid(sh,shuffle([c.a,c.b],Math.random),c.answer,null,model);
  armChoices(sh,1200);
 }
 function renderRows(sh,c){
@@ -936,15 +1142,36 @@ function renderRows(sh,c){
  q.textContent=c.op==="add"?(c.a+" "+c.em+" + "+c.b+" "+c.em+" ="):(c.a+" "+c.em+" − "+c.b+" "+c.em+" =");
  sh.appendChild(q);
  var row=document.createElement("div");row.className="dotRows";
+ var dg,tv=[],numEl=null;
  if(c.op==="add"){
-  var num=document.createElement("div");num.className="bigNum";num.textContent=c.a;row.appendChild(num);
+  numEl=document.createElement("div");numEl.className="bigNum";numEl.textContent=c.a;row.appendChild(numEl);
   var pl=document.createElement("div");pl.className="opSym";pl.textContent="+";row.appendChild(pl);
-  row.appendChild(dotGrid(c.b,c.em));
- }else{row.appendChild(dotGrid(c.a,c.em,c.a-c.b));}
+  for(var i=0;i<c.b;i++)tv.push(c.a+i+1);
+  dg=dotGrid(c.b,c.em,null,tv);
+  row.appendChild(dg);
+ }else{
+  var keep=c.a-c.b;
+  for(var j=0;j<c.a;j++)tv.push(j<keep?j+1:null);
+  dg=dotGrid(c.a,c.em,keep,tv);
+  row.appendChild(dg);
+ }
  sh.appendChild(row);
  var sub=document.createElement("div");sub.className="qSub";sub.textContent=c.say;sh.appendChild(sub);
  sayNow(c.say);
- choiceGrid(sh,c.choices,c.answer);
+ function model(cb){
+  if(c.op==="add"){
+   sayNow("Start at "+c.a+"! Count on!",function(){
+    if(numEl)pulseEl(numEl);
+    say(String(c.a),function(){
+     chainCount([].slice.call(dg.children),tv,0,cb);},1.0);},0.95);
+  }else{
+   var bright=[].slice.call(dg.children).slice(0,c.a-c.b);
+   var bv=[];for(var i2=0;i2<bright.length;i2++)bv.push(i2+1);
+   sayNow("Count what is left!",function(){
+    chainCount(bright,bv,0,cb);},0.95);
+  }
+ }
+ choiceGrid(sh,c.choices,c.answer,null,model);
  armChoices(sh,1300);
 }
 /* Two phase ten frame. Phase 1: build the model, counting the ADDED set aloud,
@@ -955,7 +1182,7 @@ function renderFrame(sh,c){
   (c.mode==="make"?(c.pre+" "+c.em+" + ? = "+c.need+" "+c.em):(c.pre+" "+c.em+" − "+c.remove+" "+c.em+" = ?"));
  var q=document.createElement("div");q.className="qText";q.textContent=eqTxt;sh.appendChild(q);
  var sub=document.createElement("div");sub.className="qSub";
- sub.textContent=c.mode==="sub"?("Tap "+c.remove+" counters to take them away"):
+ sub.textContent=c.mode==="sub"?("Tap "+c.remove+(c.remove===1?" counter":" counters")+" to take them away"):
   (c.mode==="add"?("Put "+c.addN+" more in the frame"):"Fill the frame up to the gold line");
  sh.appendChild(sub);
  var fr=document.createElement("div");fr.className="frame";
@@ -1083,7 +1310,7 @@ function renderHearFind(sh,c){
  var hb=document.createElement("button");hb.className="hearBtn";hb.innerHTML="🔊 Hear it again";
  sh.appendChild(hb);
  var speakTarget=function(){sayNow("Find the word. "+c.target.w+".",null,0.85);};
- if(SPK.ok&&SPK.enabled){hb.onclick=speakTarget;speakTarget();}
+ if(VOICE.enabled&&VOICE.live&&hasWordClip(c.target.w)){hb.onclick=speakTarget;speakTarget();}
  else{hb.style.display="none";
   var sub=document.createElement("div");sub.className="qSub";sub.textContent="Remember this word, then find it!";
   sh.insertBefore(sub,hb);flashWord(sh,c.target.w);}
@@ -1104,7 +1331,7 @@ function renderHearFind(sh,c){
      grid.querySelectorAll(".choice").forEach(function(cb){
       if(cb.textContent===c.target.w)cb.classList.add("glow");else cb.classList.add("out");});
      sayNow("Here it is! This word is "+c.target.w+". Tap it!",null,0.85);
-    }else sayNow("Hmm, look again. Find "+c.target.w+".",null,0.85);
+    }else sayNow("That word says "+opt.w+". We want "+c.target.w+". Look again!",null,0.85);
    }};
   grid.appendChild(b);});
  sh.appendChild(grid);
@@ -1131,7 +1358,7 @@ function renderPicMatch(sh,c){
      grid.querySelectorAll(".choice").forEach(function(cb){
       if(cb.textContent===c.target.e)cb.classList.add("glow");else cb.classList.add("out");});
      sayNow("This word is "+c.target.w+". Tap its picture!",null,0.85);
-    }else sayNow("Hmm, read it again!",null,0.9);
+    }else sayNow("That picture is the "+opt.w+". Read the word again!",null,0.85);
    }};
   grid.appendChild(b);});
  sh.appendChild(grid);
@@ -1141,7 +1368,7 @@ function renderBuild(sh,c){
  var q=document.createElement("div");q.className="qText";q.textContent="Build the word!";sh.appendChild(q);
  var hb=document.createElement("button");hb.className="hearBtn";hb.innerHTML="🔊 Hear it again";sh.appendChild(hb);
  var speakTarget=function(){sayNow("Build the word. "+c.target.w+". Say its sounds, then tap them in order!",null,0.85);};
- if(SPK.ok&&SPK.enabled){hb.onclick=speakTarget;speakTarget();}
+ if(VOICE.enabled&&VOICE.live&&hasWordClip(c.target.w)){hb.onclick=speakTarget;speakTarget();}
  else{hb.style.display="none";flashWord(sh,c.target.w);}
  var slots=document.createElement("div");slots.className="slots";
  var fillIdx=0,slotEls=[];
@@ -1156,6 +1383,8 @@ function renderBuild(sh,c){
     t.classList.add("used");
     slotEls[fillIdx].textContent=tk;slotEls[fillIdx].classList.add("fill");
     fillIdx++;sfx("pop");
+    var sk2=soundKey(tk);
+    if(sk2&&VOICE.enabled&&VOICE.live)playKeys([sk2]);
     if(fillIdx===c.tokens.length){
      var pr=award();
      sayNow(c.target.w+"! You built it! "+pr,null,0.9);
@@ -1165,7 +1394,7 @@ function renderBuild(sh,c){
     CH.misses++;t.classList.add("wrongW");sfx("soft");
     setTimeout(function(){t.classList.remove("wrongW");},400);
     lockout(sh,700);
-    if(CH.misses>=3){
+    if(CH.misses>=2){
      tray.querySelectorAll(".tile").forEach(function(tb){
       if(tb.textContent===c.tokens[fillIdx]&&!tb.classList.contains("used"))tb.classList.add("glow");});
      sayNow("Tap the glowing sound next!",null,0.9);
@@ -1210,17 +1439,29 @@ function renderBuild(sh,c){
   saveProfile();updHud();buildToolbar();$("parent").style.display="none";
  };
 })();
+$("freshBtn").onclick=function(){
+ if(!S.world)return;
+ $("confirmCard").style.display="flex";
+ sayNow("Start a fresh field? Your stars are safe!");
+};
+$("cfNo").onclick=function(){$("confirmCard").style.display="none";};
+$("cfYes").onclick=function(){
+ $("confirmCard").style.display="none";
+ S.world=newWorld();starterWorld();saveProfile();
+ confetti();sfx("fanfare");toast("A fresh new field!");
+ sayNow("A fresh new field! Let's grow it again!");
+};
 $("muteBtn").onclick=function(){
  S.muteMode=(S.muteMode+1)%3;
- if(S.muteMode===0){SFX.enabled=true;SPK.enabled=true;$("muteBtn").textContent="🔊";toast("Sound on");}
- else if(S.muteMode===1){SFX.enabled=false;SPK.enabled=true;$("muteBtn").textContent="🎵";toast("Music off, voice on");}
- else{SFX.enabled=false;SPK.enabled=false;try{speechSynthesis.cancel();}catch(e){}try{if(window.HallVoice)window.HallVoice.stop();}catch(e){}$("muteBtn").textContent="🔇";toast("All sound off");}
+ if(S.muteMode===0){SFX.enabled=true;VOICE.enabled=true;$("muteBtn").textContent="🔊";toast("Sound on");}
+ else if(S.muteMode===1){SFX.enabled=false;VOICE.enabled=true;$("muteBtn").textContent="🎵";toast("Sounds off, voice on");}
+ else{SFX.enabled=false;VOICE.enabled=false;voiceStop();$("muteBtn").textContent="🔇";toast("All sound off");}
 };
 $("profChip").onclick=function(){
  if(!confirm("Switch player? "+S.p.name+"'s world is saved."))return;
  saveProfile();clearTimeout(CH.timer);
  $("hud").style.display="none";$("toolbar").style.display="none";
- $("challengeBtn").classList.remove("on");CH.pending=null;CH.busy=false;
+ CH.pending=null;CH.busy=false;
  S.world=null;$("overlay").style.display="flex";
 };
 $("dim").onclick=function(){};
@@ -1240,6 +1481,7 @@ function startProfile(pid){
   S.settings=data&&data.settings||{mix:"both",pace:"norm",ogStep:PDEF[pid].ogStep};
   if(!S.settings.ogStep)S.settings.ogStep=PDEF[pid].ogStep;
   S.correctCt=0;S.lastKind="math";
+  probeVoice();
   S.world=newWorld();
   if(data&&data.tiles&&data.tiles.length){
    data.tiles.forEach(function(t){S.world.tiles[t.k]={type:t.type,stage:t.stage,age:0,pop:1};});
